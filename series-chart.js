@@ -285,7 +285,7 @@ const SeriesChart = () => {
         return m('.wa-cluster.p-6.text-quiet', [m('wa-spinner'), m('span','Loading…')] );
       }
 
-      return m('.wa-stack.gap-0.dark:bg-slate-800.overflow-hidden.h-full',
+      return m('.wa-stack.gap-0.surface-default.overflow-hidden.h-full',
 
         // ── Chart ──────────────────────────────────────────────────────────
         m(ChronosChart, {
@@ -294,7 +294,7 @@ const SeriesChart = () => {
         }),
 
         // ── Toolbar ────────────────────────────────────────────────────────
-        m('.wa-cluster.px-4.py-0.border-(b slate-(100 dark:700))',
+        m('.wa-cluster.px-4.py-0',
           m([button, '.plain.small'], { onclick: handleToggleCollapsed, },
             m(icon(collapsed ? 'chevron-down' : 'chevron-up')),
             m(Label, collapsed ? 'Statistics' : 'Hide')

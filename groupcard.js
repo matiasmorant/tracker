@@ -48,7 +48,7 @@ const GroupCard = () => {
                 seriesList.map(series => {
                     const isRunning = db.isChrono(series) && db.isRunning(series);
                     
-                    return m(".wa-split.wa-gap-0.dark:hover:bg-slate-700/50.cursor-pointer.transition-colors", {
+                    return m(".wa-split.wa-gap-0.cursor-pointer.transition-colors", {
                         onclick: () => attrs.onseriesClick?.(series)
                     }, [
                         m(".wa-stack.wa-gap-3xs.min-w-0", [
