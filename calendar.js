@@ -64,9 +64,9 @@ const DayEntries = {
 const CalendarDay = {
     view({ attrs: { day, currentSeries, onDayClick } }) {
 
-        return m('.wa-stack.gap-1.h-32.p-2.cursor-pointer.hover:surface-lowered',
+        return m('.wa-stack.gap-1.h-32.p-2.cursor-pointer.hover:bg-lowered',
             { 'data-date': day.dateString,
-              class: day.isCurrentMonth ? 'surface-raised' : 'surface-default opacity-50',
+              class: day.isCurrentMonth ? 'bg-raised' : 'bg-default opacity-50',
               onclick: () => onDayClick(day), },
             m('span.text-xs.w-fit',
                 { class: day.isToday
@@ -129,8 +129,8 @@ const Calendar = {
         }, [
 
             // Single grid: day-of-week headers + day grid
-            m('.grid.grid-cols-7.gap-px.bg-slate-(100 dark:700).card', [
-                ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day => m([Label,'.py-3.text-center.surface-raised'], day )),
+            m('.grid.grid-cols-7.gap-px.bg-border.card', [
+                ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day => m([Label,'.py-3.text-center.bg-raised'], day )),
                 days.map(day =>
                     m(CalendarDay, {
                         key:        day.dateString,

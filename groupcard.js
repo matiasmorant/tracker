@@ -39,7 +39,7 @@ const GroupCard = () => {
             const group = attrs.group ? JSON.parse(attrs.group) : null;
             if (seriesList.length === 0) return null;
 
-            return m(".wa-stack.wa-gap-3xs.px-3.py-1.card.border-(1 solid).transition-all.hover:shadow-lg", {
+            return m(".wa-stack.wa-gap-3xs.px-3.py-1.card.transition-all.hover:shadow-lg", {
                 class: attrs.class,
                 style: { borderColor: `${group.color}40`, backgroundColor: `${group.color}12` }
             }, [

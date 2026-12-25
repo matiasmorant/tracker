@@ -46,6 +46,9 @@
                 preflights: { reset: true },
             }),
         ],
+        // preflights: [
+        //     { getCSS: () => '*, ::before, ::after { border-color: var(--wa-color-surface-border); }' },
+        // ],
           theme: {
             breakpoint: {
               xs: '400px',
@@ -60,6 +63,10 @@
                 quiet  : 'var(--wa-color-text-quiet)',
                 link   : 'var(--wa-color-text-link)',
                 brand  : 'var(--wa-color-brand-on-quiet)',
+                raised: 'var(--wa-color-surface-raised)',
+                default: 'var(--wa-color-surface-default)',
+                lowered: 'var(--wa-color-surface-lowered)',
+                border: 'var(--wa-color-surface-border)',
             }
           },
         processors: [
@@ -75,10 +82,12 @@
                     `.trim().split(/\s+/).map((name) => `wa-${name}`).join(',')
                     // [slot] and wa-icon: components space and decorate these with ::slotted() (e.g. the active wa-tab line)
                     const skip = `:where(:not(${waBoxHosts},wa-icon,[slot]))`
-                    return css.replace(
+                    const reset = css.replace(
                         /\*,\s*::after,\s*::before,/,
                         `*, ::after, ::before { box-sizing: border-box; } *${skip}, ${skip}::after, ${skip}::before,`
                     )
+                    // Default border color, with the same exclusions so components keep their own.
+                    return `${reset}\n*${skip}, ${skip}::after, ${skip}::before { border-color: var(--wa-color-surface-border); }`
                 },
             },
             {
@@ -108,10 +117,7 @@
         ],
         shortcuts: [
           ['text-title', 'text-quiet uppercase font-bold tracking-widest'],
-          ['card', 'rounded-xl shadow-md overflow-hidden'],
-          ['surface-raised', 'bg-[var(--wa-color-surface-raised)]'],
-          ['surface-default', 'bg-[var(--wa-color-surface-default)]'],
-          ['surface-lowered', 'bg-[var(--wa-color-surface-lowered)]'],
+          ['card', 'rounded-xl shadow-md overflow-hidden border'],
           ['column-span-full', '[column-span:all]'],
           ['text-2xs', 'text-[0.625rem]'],
           [/^grid-cols-(\d+)-auto$/, ([, n]) => `grid-cols-[${Array(+n).fill('auto').join('_')}]`],
@@ -184,9 +190,6 @@
             /*&:focus-within            */
         }
 
-        .surface-raised   { background-color: var(--wa-color-surface-raised); }
-        .surface-default  { background-color: var(--wa-color-surface-default); }
-        .surface-lowered  { background-color: var(--wa-color-surface-lowered); }
 
     </style>
 
@@ -217,7 +220,7 @@
             oninit: () => {Actions.loadSeries();  window.matchMedia('(min-width: 768px)').addEventListener('change', m.redraw);},
             view: () => {
                 return m(".h-full.flex.flex-col", { class: (State.theme === 'dark' ? 'dark' : '') }, [
-                    m("header.sticky.top-0.z-30.content-center.px-4.h-16.surface-raised",{style: 'box-shadow: var(--wa-shadow-s);'}, [
+                    m("header.sticky.top-0.z-30.content-center.px-4.h-16.bg-raised",{style: 'box-shadow: var(--wa-shadow-s);'}, [
                         State.view === 'list' ? m(ListHeader) : m(DetailHeader)
                     ]),
 

@@ -285,7 +285,7 @@ const SeriesChart = () => {
         return m('.wa-cluster.p-6.text-quiet', [m('wa-spinner'), m('span','Loading…')] );
       }
 
-      return m('.wa-stack.gap-0.surface-default.overflow-hidden.h-full',
+      return m('.wa-stack.gap-0.bg-default.overflow-hidden.h-full',
 
         // ── Chart ──────────────────────────────────────────────────────────
         m(ChronosChart, {

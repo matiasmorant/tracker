@@ -101,7 +101,7 @@ const Dashboard = () => {
 
             return m(".wa-stack.gap-0.h-full", [
                 // Filter Header
-                m(".wa-cluster.px-4.py-1.border-(b b-solid slate-(200 dark:700))", [
+                m(".wa-cluster.px-4.py-1.border-b", [
                     m([Label,"#filter-toggle"], {
                         class: "cursor-pointer hover:text-brand transition-colors select-none",
                         onclick: () => showFilters = !showFilters
