@@ -43,9 +43,7 @@
         presets: [
             presetWind4({
                 variablePrefix: 'un-',
-                preflights: {
-                    reset: false, // Disables the global CSS reset ( *, ::before, ::after, etc. ) otherwise makes radio button group look wrong
-                },
+                preflights: { reset: true },
             }),
         ],
           theme: {
@@ -65,6 +63,24 @@
             }
           },
         processors: [
+            {
+                // WebAwesome doesn't play well with css reset, so this hack is needed.
+                name: 'reset-skip-wa-hosts',
+                order: 10,
+                process(css, { layer }) {
+                    if (layer !== 'base') return css
+                    // Web Awesome 3.14.0 elements with border/padding/margin on :host. Recheck when upgrading.
+                    const waBoxHosts = `
+                        accordion accordion-item badge button callout card checkbox checkbox-group color-picker divider dropdown-item input known-date number-input option otp-input radio radio-group select slider switch tag tag-input textarea time-input toast
+                    `.trim().split(/\s+/).map((name) => `wa-${name}`).join(',')
+                    // [slot] and wa-icon: components space and decorate these with ::slotted() (e.g. the active wa-tab line)
+                    const skip = `:where(:not(${waBoxHosts},wa-icon,[slot]))`
+                    return css.replace(
+                        /\*,\s*::after,\s*::before,/,
+                        `*, ::after, ::before { box-sizing: border-box; } *${skip}, ${skip}::after, ${skip}::before,`
+                    )
+                },
+            },
             {
                 name: 'prefix-var-references',
                 order: 20,
@@ -136,7 +152,6 @@
     <script type="module" src="./theme-utils.js"></script>
 
     <style>
-        * { box-sizing: border-box; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         @media (max-width: 640px) {
