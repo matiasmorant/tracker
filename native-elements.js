@@ -101,5 +101,15 @@ window.field = {
   }
 };
 
+window.radioGroup = {
+  view: ({ attrs, children }) => {
+    const { options, ...rest } = attrs;
+    const kids = options
+      ? options.map(op => m('wa-radio[appearance=button]', { value: op.value }, op.label ?? op.value))
+      : children;
+    return m('wa-radio-group[orientation=horizontal]', rest, kids);
+  }
+};
+
 window.DateTimeInput = 'wa-input[placeholder="yyyy-MM-dd HH:mm:ss"]';
 window.NumberInput = 'wa-number-input[step=1]';

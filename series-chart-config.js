@@ -114,13 +114,14 @@ const SeriesChartConfig = () => {
           m([section,'[title=Axis][icon=ruler-combined]'],
             m('.wa-stack.gap-3',
               m([field,'[label=Scale]'],
-                m('wa-radio-group[orientation=horizontal]', {
+                m(radioGroup, {
                   value: settings.logScale ? 'log' : 'linear',
                   onchange: e => onSettingChange('logScale', e.target.value === 'log'),
-                },
-                  m('wa-radio[appearance=button][value=linear]' , 'Linear'),
-                  m('wa-radio[appearance=button][value=log]'    , 'Log'),
-                )
+                  options: [
+                    { value: 'linear', label: 'Linear' },
+                    { value: 'log',    label: 'Log'    },
+                  ],
+                })
               ),
               m([field,'[label=Range]'],
                 m(PeriodSelector, {
