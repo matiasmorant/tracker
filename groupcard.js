@@ -39,6 +39,8 @@ const GroupCard = () => {
             const group = attrs.group ? JSON.parse(attrs.group) : null;
             if (seriesList.length === 0) return null;
             const color = group?.color || '#64748b';
+            const textTint = `oklch(from ${color} 0.5 0.06 h)`;
+            const quietTint = `oklch(from ${color} 0.56 0.03 h)`;
 
             return m(".wa-stack.wa-gap-3xs.px-3.py-1.card.transition-all.hover:shadow-lg", {
                 class: attrs.class,
@@ -52,8 +54,8 @@ const GroupCard = () => {
                     return m(".wa-split.wa-gap-0.cursor-pointer.transition-colors", {
                         onclick: () => attrs.onseriesClick?.(series)
                     }, [
-                        m(".wa-stack.wa-gap-3xs.min-w-0", [
-                            m("span.font-bold.text-sm.text-normal.truncate", series.name),
+                        m(".wa-stack.wa-gap-0.min-w-0", [ //.*:not-first:pl-1
+                            m("span.font-bold.text-sm.truncate", { style: { color: textTint } }, series.name),
                             ...(isRunning 
                                 ? [m(Summary+".animate-pulse", [
                                     m("span.text-red-(600 dark:400)", getRunningTime(series)),
@@ -63,17 +65,17 @@ const GroupCard = () => {
                                     ? series.summaries.map(s => {
                                         const [label,value] = s.split(': ');
                                         return m(Summary, [
-                                            m("span.text-brand.truncate", value),
-                                            m("span.text-quiet", label)
+                                            m("span.truncate", { style: { color } }, value),
+                                            m("span", { style: { color: quietTint } }, label)
                                         ]);
                                     })
-                                    : [m("span.text-(xs quiet).italic", "No data")]
+                                    : [m("span.text-xs.italic", { style: { color: quietTint } }, "No data")]
                                   )
                             )
                         ]),
                         // Action Button
                         m([button,'.plain.transition-colors'], {
-                            class: (isRunning ? 'danger animate-pulse' : 'brand'),
+                            class: (isRunning ? 'danger animate-pulse' : `part-base:text-[${color}] part-base:hover:bg-[${color}20]`),
                             onclick: (e) => {
                                 e.stopPropagation();
                                 handleQuickAdd(series, attrs);
