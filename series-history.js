@@ -3,15 +3,37 @@ import { format } from './utils.js';
 import DurationPickerModal from './duration-picker-modal.js';
 
 const tableStyles = `
+    #table-container.tabulator {
+        border: none;
+    }
     #table-container .tabulator-row .tabulator-cell:first-child {
         border-left: none !important;
     }
-    .dark #table-container .tabulator {
-        background-color: transparent;
-        border: none;
-    }
-    .tabulator-header {
+    #table-container .tabulator-header {
         font-size: 1em !important;
+    }
+    .dark #table-container .tabulator-header {
+        border-color: var(--wa-color-brand-fill-loud, #4f46e5);
+    }
+    .dark #table-container .tabulator-header .tabulator-col.tabulator-sortable[aria-sort=ascending] .tabulator-col-content .tabulator-col-sorter,
+    .dark #table-container .tabulator-header .tabulator-col.tabulator-sortable[aria-sort=descending] .tabulator-col-content .tabulator-col-sorter {
+        color: var(--wa-color-brand-fill-loud, #4f46e5);
+    }
+    .dark #table-container .tabulator-header .tabulator-col.tabulator-sortable[aria-sort=ascending] .tabulator-col-content .tabulator-col-sorter .tabulator-arrow {
+        border-bottom-color: var(--wa-color-brand-fill-loud, #4f46e5);
+    }
+    .dark #table-container .tabulator-header .tabulator-col.tabulator-sortable[aria-sort=descending] .tabulator-col-content .tabulator-col-sorter .tabulator-arrow {
+        border-top-color: var(--wa-color-brand-fill-loud, #4f46e5);
+    }
+    .dark #table-container .tabulator-tableholder .tabulator-placeholder span {
+        color: var(--wa-color-brand-fill-loud, #4f46e5);
+    }
+    .dark #table-container .tabulator-row .tabulator-cell.tabulator-editing {
+        border-color: var(--wa-color-brand-fill-loud, #4f46e5);
+    }
+    .dark #table-container .tabulator-header .tabulator-col input:focus,
+    .dark #table-container .tabulator-header .tabulator-col select:focus {
+        border-color: var(--wa-color-brand-fill-loud, #4f46e5);
     }
 `;
 

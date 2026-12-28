@@ -144,7 +144,15 @@
     </script> -->
     <script src="https://unpkg.com/mithril/mithril.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link href="https://unpkg.com/tabulator-tables@6.4.0/dist/css/tabulator_modern.min.css" rel="stylesheet">
+    <link id="tabulator-theme-light" href="https://unpkg.com/tabulator-tables@6.4.0/dist/css/tabulator_modern.min.css" rel="stylesheet">
+    <link id="tabulator-theme-dark" href="https://unpkg.com/tabulator-tables@6.4.0/dist/css/tabulator_site_dark.min.css" rel="stylesheet" disabled>
+    <script>
+        (function() {
+            const dark = document.documentElement.classList.contains('dark');
+            document.getElementById('tabulator-theme-light').disabled = dark;
+            document.getElementById('tabulator-theme-dark').disabled = !dark;
+        })();
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js"></script>
 
     <script type="module" src="./utils.js"></script>

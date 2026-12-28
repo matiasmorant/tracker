@@ -95,6 +95,8 @@ export const Actions = {
             doc.classList.remove('dark', 'wa-dark');
             doc.classList.add('wa-light');
         }
+        document.getElementById('tabulator-theme-light').disabled = newTheme === 'dark';
+        document.getElementById('tabulator-theme-dark').disabled = newTheme !== 'dark';
         m.redraw();
     }
 };
