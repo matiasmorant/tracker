@@ -1,32 +1,14 @@
 import { format } from './utils.js';
 import { calculateStat, calculateRunningMetric } from './analytics.js';
 import db from './db.js';
-import SeriesChartConfig, { normalizeAnalysisSelection } from './series-chart-config.js';
+import SeriesChartConfig from './series-chart-config.js';
+import {
+  METRICS,
+  DEFAULT_CHART_SETTINGS,
+  normalizeAnalysisSelection,
+  buildAnalysisPlan,
+} from './chart-config.js';
 import ChronosChart from './chronos-chart.js';
-
-const METRICS = [
-  { id: 'mean',    label: 'Mean',    color: '#4f46e5' },
-  { id: 'dayMean', label: 'Day Mean', color: '#10b981' },
-  { id: 'sum',     label: 'Sum',     color: '#10b981' },
-  { id: 'count',   label: 'Count',   color: '#f59e0b' },
-  { id: 'min',     label: 'Min',     color: '#ef4444' },
-  { id: 'q1',      label: 'Q1',      color: '#8b5cf6' },
-  { id: 'median',  label: 'Median',  color: '#ec4899' },
-  { id: 'q3',      label: 'Q3',      color: '#06b6d4' },
-  { id: 'max',     label: 'Max',     color: '#1e293b' },
-  { id: 'first',   label: 'First',   color: '#6366f1' },
-  { id: 'last',    label: 'Last',    color: '#6366f1' },
-];
-
-const DEFAULT_CHART_SETTINGS = {
-  period: 'none',
-  logScale: false,
-  runningMetric: '',
-  window: 7,
-  range: 'all',
-  customDays: 30,
-  compareSeriesIds: [],
-};
 
 const RANGE_DAYS = { day: 1, week: 7, month: 30, quarter: 90, year: 365 };
 const COMPARISON_COLORS = ['#ec4899', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6', '#14b8a6', '#f97316'];
@@ -93,29 +75,10 @@ const SeriesChart = () => {
     const datasets = [];
     const rId = chartSettings.runningMetric;
     const win = chartSettings.window;
+    const { pairs, showRaw, distinctPeriods } = buildAnalysisPlan(analysisSelection);
+    const suffix = period => (period === 'day' ? '' : ' 12:00:00.000Z');
 
     function addSeries(seriesEntries, label, color, isComparison = false) {
-      const pairs = [];
-      const seen = new Set();
-      let showRaw = analysisSelection.length === 0;
-
-      for (const { selection, periods } of analysisSelection) {
-        for (const period of periods) {
-          if (period === 'none') {
-            showRaw = true;
-            continue;
-          }
-          for (const mId of selection) {
-            const key = `${period}|${mId}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            pairs.push({ period, mId });
-          }
-        }
-      }
-
-      const distinctPeriods = new Set(pairs.map(p => p.period)).size;
-      const suffix = period => (period === 'day' ? '' : ' 12:00:00.000Z');
 
       const pushRaw = () => {
         datasets.push({

@@ -2,64 +2,15 @@ import db from './db.js';
 import {PeriodSelector} from './period-selector.js';
 import MultiSelect from './multiselect.js';
 import MultiSelectWa from './multiselect-wa.js';
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-const METRICS = [
-  { id: 'mean',    label: 'Mean',    color: '#4f46e5' },
-  { id: 'dayMean', label: 'Day Mean', color: '#10b981' },
-  { id: 'sum',     label: 'Sum',     color: '#10b981' },
-  { id: 'count',   label: 'Count',   color: '#f59e0b' },
-  { id: 'min',     label: 'Min',     color: '#ef4444' },
-  { id: 'q1',      label: 'Q1',      color: '#8b5cf6' },
-  { id: 'median',  label: 'Median',  color: '#ec4899' },
-  { id: 'q3',      label: 'Q3',      color: '#06b6d4' },
-  { id: 'max',     label: 'Max',     color: '#1e293b' },
-  { id: 'first',   label: 'First',   color: '#6366f1' },
-  { id: 'last',    label: 'Last',    color: '#6366f1' },
-];
-
-const DEFAULT_SETTINGS = {
-  period: 'none',
-  logScale: false,
-  runningMetric: '',
-  window: 7,
-  range: 'all',
-  customDays: 30,
-  compareSeriesIds: [],
-};
-
-const PERIOD_OPTIONS = ['none', 'day', 'week', 'month', 'quarter', 'year'];
-const DEFAULT_ANALYSIS_PERIODS = ['day'];
-
-const STAT_OPTIONS = METRICS.map(({ id, label, color }) => ({ value: id, label, color }));
-const PERIOD_SELECT_OPTIONS = PERIOD_OPTIONS.map(val => ({
-  value: val,
-  label: val === 'none' ? 'Raw Data' : val[0].toUpperCase() + val.slice(1),
-}));
-
-let sentenceSeq = 0;
-const newSentenceId = () => `analysis-${++sentenceSeq}`;
-
-export function normalizeAnalysisSelection(raw, legacyPeriod = DEFAULT_ANALYSIS_PERIODS[0]) {
-  if (!Array.isArray(raw)) return [];
-  if (raw.every(item => typeof item === 'string')) {
-    return raw.length
-      ? [{ id: newSentenceId(), selection: [...raw], periods: [legacyPeriod] }]
-      : [];
-  }
-  return raw
-    .filter(item => item && typeof item === 'object')
-    .map(item => ({
-      id: item.id ?? newSentenceId(),
-      selection: Array.isArray(item.selection) ? [...item.selection] : [],
-      periods: Array.isArray(item.periods)
-        ? [...item.periods]
-        : [item.period ?? legacyPeriod],
-    }));
-}
+import {
+  METRICS,
+  DEFAULT_CHART_SETTINGS as DEFAULT_SETTINGS,
+  STAT_OPTIONS,
+  PERIOD_SELECT_OPTIONS,
+  DEFAULT_ANALYSIS_PERIODS,
+  newSentenceId,
+  normalizeAnalysisSelection,
+} from './chart-config.js';
 
 // ---------------------------------------------------------------------------
 // SeriesChartConfig  –  attrs: { seriesId, onConfigUpdated? }
@@ -92,11 +43,7 @@ const SeriesChartConfig = () => {
 
     series.config = {
       ...series.config,
-      analysisSelection: analysisSelection.map(({ id, selection, periods }) => ({
-        id,
-        selection: [...selection],
-        periods: [...periods],
-      })),
+      analysisSelection: [...analysisSelection],
       chartSettings: { ...chartSettings },
     };
 
@@ -108,41 +55,41 @@ const SeriesChartConfig = () => {
 
   // ── event handlers ────────────────────────────────────────────────────────
 
-  const onAnalysisChange = (index, sel) => {
+  function removeSentence(index) {
+    analysisSelection = analysisSelection.filter((_, i) => i !== index);
+    save();
+  }
+
+  function updateSentence(index, patch) {
     if (index === analysisSelection.length) {
-      if (sel.length) {
-        analysisSelection = [
-          ...analysisSelection,
-          { id: newSentenceId(), selection: [...sel], periods: [...DEFAULT_ANALYSIS_PERIODS] },
-        ];
+      const next = {
+        id: newSentenceId(),
+        selection: [],
+        periods: [...DEFAULT_ANALYSIS_PERIODS],
+        ...patch,
+      };
+      if (next.selection.length && next.periods.length) {
+        analysisSelection = [...analysisSelection, next];
         save();
       }
       return;
     }
-    if (sel.length === 0) {
-      onRemoveSentence(index);
+    const next = { ...analysisSelection[index], ...patch };
+    if (!next.selection.length || !next.periods.length) {
+      removeSentence(index);
       return;
     }
-    analysisSelection = analysisSelection.map((s, i) =>
-      i === index ? { ...s, selection: [...sel] } : s
-    );
+    analysisSelection = analysisSelection.map((s, i) => i === index ? next : s);
     save();
-  };
-  const onPeriodsChange       = (index, periods) => {
-    if (periods.length === 0) {
-      onRemoveSentence(index);
-      return;
-    }
-    analysisSelection = analysisSelection.map((s, i) =>
-      i === index ? { ...s, periods: [...periods] } : s
-    );
-    save();
-  };
-  const onRemoveSentence      = index => { analysisSelection              = analysisSelection.filter((_, i) => i !== index); save(); };
-  const onRunningMetricChange = e      => { chartSettings.runningMetric    = e.target.value;                save(); };
-  const onWindowChange        = e      => { chartSettings.window           = parseInt(e.target.value) || 7; save(); };
-  const onCompareChange       = sel    => { chartSettings.compareSeriesIds = sel;                           save(); };
-  const onSettingChange       = (k, v) => { chartSettings[k]               = v;                             save(); };
+  }
+
+  const onAnalysisChange      = (index, sel)     => updateSentence(index, { selection: [...sel] });
+  const onPeriodsChange       = (index, periods) => updateSentence(index, { periods: [...periods] });
+  const onRemoveSentence      = removeSentence;
+  const onRunningMetricChange = e                => { chartSettings.runningMetric    = e.target.value;                save(); };
+  const onWindowChange        = e                => { chartSettings.window           = parseInt(e.target.value) || 7; save(); };
+  const onCompareChange       = sel              => { chartSettings.compareSeriesIds = sel;                           save(); };
+  const onSettingChange       = (k, v)           => { chartSettings[k]               = v;                             save(); };
 
   // ── component ─────────────────────────────────────────────────────────────
 
