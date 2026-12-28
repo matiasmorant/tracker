@@ -12,8 +12,7 @@ let groups = [];
 let groupSeriesData = new Map();
 let selectedGroups = [];
 
-const getSeriesWithSummaries = async (group) => {
-    const seriesList = await db.series.where({group}).toArray();
+const withSummaries = async (seriesList) => {
     for (const serie of seriesList) {
         const entries = await db.entries.where({seriesId: serie.id}).toArray();
         const configs = serie.config?.summaries || [null];
@@ -23,6 +22,8 @@ const getSeriesWithSummaries = async (group) => {
     }
     return seriesList;
 };
+
+const getSeriesWithSummaries = async (group) => withSummaries(await db.series.where({group}).toArray());
 
 const loadData = async () => {        
     groups = await db.groups.toArray();
@@ -35,6 +36,8 @@ const loadData = async () => {
         const seriesData = await getSeriesWithSummaries(group.name);
         groupSeriesData.set(group.name, seriesData);
     }
+    const ungrouped = await withSummaries(series.filter(s => !s.group));
+    groupSeriesData.set('', ungrouped);
     
     const savedGroups = localStorage.getItem('chronos_selectedGroups');
     if (savedGroups) {
@@ -66,14 +69,21 @@ const Dashboard = () => {
         
         const filteredSeries = getFilteredSeries();
         const groupNames = [...new Set(filteredSeries.map(s => s.group).filter(g => g))];
-        
-        return groups
+        const result = groups
             .filter(g => groupNames.includes(g.name))
             .map(group => ({
                 ...group,
                 seriesCount: filteredSeries.filter(s => s.group === group.name).length
             }))
             .sort((a, b) => a.name.localeCompare(b.name));
+
+        const ungroupedSeries = filteredSeries
+            .filter(s => !s.group)
+            .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+        for (const s of ungroupedSeries) {
+            result.push({ name: '', color: '#64748b', _id: '', _seriesId: s.id });
+        }
+        return result;
     };
 
     return {
@@ -93,11 +103,11 @@ const Dashboard = () => {
 
         view() {
             const filteredGroups = getFilteredGroups();
-            const groupsData = groups.map(g => ({
-                id: g.name,
-                label: g.name,
-                color: g.color
-            }));
+            const hasUngrouped = series.some(s => !s.group);
+            const groupsData = [
+                ...(hasUngrouped ? [{ id: '', label: 'No group', color: '#64748b' }] : []),
+                ...groups.map(g => ({ id: g.name, label: g.name, color: g.color }))
+            ];
 
             return m(".wa-stack.gap-0.h-full", [
                 // Filter Header
@@ -121,12 +131,15 @@ const Dashboard = () => {
                 ]),
 
                 // Content Grid
-                groups.length === 0
+                (groups.length === 0 && !hasUngrouped)
                 ? m(".text-(center quiet).py-8", "No groups found. Create some groups to get started!")
                 : m(".masonry-2xs/3.p-4.h-full",
                     filteredGroups.length > 0
                         ? filteredGroups.map(group => {
-                            const seriesList = groupSeriesData.get(group.name) || [];
+                            const isUngrouped = !!group._seriesId;
+                            const seriesList = isUngrouped
+                                ? (groupSeriesData.get('') || []).filter(s => s.id === group._seriesId)
+                                : (groupSeriesData.get(group.name) || []);
                             return m(GroupCard, {
                                 group: JSON.stringify(group),
                                 seriesList,

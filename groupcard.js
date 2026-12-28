@@ -38,12 +38,13 @@ const GroupCard = () => {
             const seriesList = attrs.seriesList || [];
             const group = attrs.group ? JSON.parse(attrs.group) : null;
             if (seriesList.length === 0) return null;
+            const color = group?.color || '#64748b';
 
             return m(".wa-stack.wa-gap-3xs.px-3.py-1.card.transition-all.hover:shadow-lg", {
                 class: attrs.class,
-                style: { borderColor: `${group.color}40`, backgroundColor: `${group.color}12` }
+                style: { borderColor: `${color}40`, backgroundColor: `${color}12` }
             }, [
-                group && m("h3.text-(center 2xs).font-bold.uppercase.tracking-widest.truncate", { style: { color: group.color } }, group.name),
+                group?.name && m("h3.text-(center 2xs).font-bold.uppercase.tracking-widest.truncate", { style: { color } }, group.name),
 
                 seriesList.map(series => {
                     const isRunning = db.isChrono(series) && db.isRunning(series);
