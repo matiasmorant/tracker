@@ -9,7 +9,7 @@ import EntryModal from './entry-modal.js';
 
 let series = [];
 let groups = [];
-let groupSeriesData = new Map();
+let displayGroups = [];
 let selectedGroups = [];
 
 const withSummaries = async (seriesList) => {
@@ -23,21 +23,23 @@ const withSummaries = async (seriesList) => {
     return seriesList;
 };
 
-const getSeriesWithSummaries = async (group) => withSummaries(await db.series.where({group}).toArray());
-
 const loadData = async () => {        
     groups = await db.groups.toArray();
     groups.sort((a, b) => a.name.localeCompare(b.name));
     
     series = await db.series.toArray();
     
-    groupSeriesData.clear();
+    const realGroups = [];
     for (const group of groups) {
-        const seriesData = await getSeriesWithSummaries(group.name);
-        groupSeriesData.set(group.name, seriesData);
+        const seriesList = await withSummaries(await db.series.where({group: group.name}).toArray());
+        realGroups.push({ id: group.name, name: group.name, color: group.color, seriesList });
     }
     const ungrouped = await withSummaries(series.filter(s => !s.group));
-    groupSeriesData.set('', ungrouped);
+    const virtualGroups = ungrouped
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+        .map(s => ({ id: `nogroup:${s.id}`, name: '', color: '#64748b', seriesList: [s] }));
+
+    displayGroups = [...realGroups, ...virtualGroups];
     
     const savedGroups = localStorage.getItem('chronos_selectedGroups');
     if (savedGroups) {
@@ -50,48 +52,18 @@ const Dashboard = () => {
     let showFilters = true;
     let updateInterval = null;
 
-    const getFilteredSeries = () => {
-        let res = series.filter(s =>
-            selectedGroups.length === 0 || selectedGroups.includes(s.group || '')
-        );
-        return res.sort((a, b) => {
-            const groupA = (a.group || '').toLowerCase();
-            const groupB = (b.group || '').toLowerCase();
-            if (groupA !== groupB) return groupA.localeCompare(groupB);
-            return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-        });
-    };
+    const isUngrouped = g => g.id.startsWith('nogroup:');
+    const matchesFilter = g => selectedGroups.length === 0 || selectedGroups.includes(isUngrouped(g) ? '' : g.id);
 
-    const getFilteredGroups = () => {
-        if (!series.length) {
-            return [...groups].sort((a, b) => a.name.localeCompare(b.name));
-        }
-        
-        const filteredSeries = getFilteredSeries();
-        const groupNames = [...new Set(filteredSeries.map(s => s.group).filter(g => g))];
-        const result = groups
-            .filter(g => groupNames.includes(g.name))
-            .map(group => ({
-                ...group,
-                seriesCount: filteredSeries.filter(s => s.group === group.name).length
-            }))
-            .sort((a, b) => a.name.localeCompare(b.name));
-
-        const ungroupedSeries = filteredSeries
-            .filter(s => !s.group)
-            .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-        for (const s of ungroupedSeries) {
-            result.push({ name: '', color: '#64748b', _id: '', _seriesId: s.id });
-        }
-        return result;
-    };
+    const getFilteredGroups = () => displayGroups.filter(matchesFilter);
 
     return {
         oninit() {
             loadData();
             updateInterval = setInterval(() => {
-                const hasActive = getFilteredSeries().some(s => 
-                    db.isChrono(s) && db.isRunning(s)
+                const hasActive = series.some(s =>
+                    (selectedGroups.length === 0 || selectedGroups.includes(s.group || ''))
+                    && db.isChrono(s) && db.isRunning(s)
                 );
                 if (hasActive) m.redraw();
             }, 1000);
@@ -103,10 +75,10 @@ const Dashboard = () => {
 
         view() {
             const filteredGroups = getFilteredGroups();
-            const hasUngrouped = series.some(s => !s.group);
+            const hasUngrouped = displayGroups.some(isUngrouped);
             const groupsData = [
-                ...(hasUngrouped ? [{ id: '', label: 'No group', color: '#64748b' }] : []),
-                ...groups.map(g => ({ id: g.name, label: g.name, color: g.color }))
+                ...groups.map(g => ({ id: g.name, label: g.name, color: g.color })),
+                ...(hasUngrouped ? [{ id: '', label: 'No group', color: '#64748b' }] : [])
             ];
 
             return m(".wa-stack.gap-0.h-full", [
@@ -131,27 +103,22 @@ const Dashboard = () => {
                 ]),
 
                 // Content Grid
-                (groups.length === 0 && !hasUngrouped)
-                ? m(".text-(center quiet).py-8", "No groups found. Create some groups to get started!")
+                displayGroups.length === 0
+                ? m(".text-(center quiet).py-8", "No series found. Create some groups or series to get started!")
                 : m(".masonry-2xs/3.p-4.h-full",
                     filteredGroups.length > 0
-                        ? filteredGroups.map(group => {
-                            const isUngrouped = !!group._seriesId;
-                            const seriesList = isUngrouped
-                                ? (groupSeriesData.get('') || []).filter(s => s.id === group._seriesId)
-                                : (groupSeriesData.get(group.name) || []);
-                            return m(GroupCard, {
-                                group: JSON.stringify(group),
-                                seriesList,
+                        ? filteredGroups.map(group =>
+                            m(GroupCard, {
+                                key: group.id,
+                                group: JSON.stringify({ name: group.name, color: group.color }),
+                                seriesList: group.seriesList,
                                 onseriesClick: Actions.openSeriesDetail,
                                 onaddEntryClick: (series) => EntryModal.open({series}),
                                 onseriesUpdated: Actions.loadSeries,
                                 onentryCreated: Actions.loadSeries
-                            });
-                        })
-                        : m(".column-span-full.text-(center quiet).py-8", 
-                            series.length === 0 ? "No series found." : "No series match filters."
+                            })
                         )
+                        : m(".column-span-full.text-(center quiet).py-8", "No series match filters.")
                 )
             ]);
         }
