@@ -95,8 +95,26 @@ const SeriesChart = () => {
     const win = chartSettings.window;
 
     function addSeries(seriesEntries, label, color, isComparison = false) {
-      const aggregatedSentences = analysisSelection.filter(s => s.period !== 'none');
-      const showRaw = aggregatedSentences.length === 0 || analysisSelection.some(s => s.period === 'none');
+      const pairs = [];
+      const seen = new Set();
+      let showRaw = analysisSelection.length === 0;
+
+      for (const { selection, periods } of analysisSelection) {
+        for (const period of periods) {
+          if (period === 'none') {
+            showRaw = true;
+            continue;
+          }
+          for (const mId of selection) {
+            const key = `${period}|${mId}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            pairs.push({ period, mId });
+          }
+        }
+      }
+
+      const distinctPeriods = new Set(pairs.map(p => p.period)).size;
       const suffix = period => (period === 'day' ? '' : ' 12:00:00.000Z');
 
       const pushRaw = () => {
@@ -129,11 +147,11 @@ const SeriesChart = () => {
       };
 
       if (isComparison) {
-        if (!aggregatedSentences.length) {
+        if (!pairs.length) {
           pushRaw();
           return;
         }
-        const period = aggregatedSentences[0].period;
+        const period = pairs[0].period;
         const points = calculateStat(seriesEntries, 'mean', period)
           .map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
 
@@ -152,41 +170,39 @@ const SeriesChart = () => {
 
       if (showRaw) pushRaw();
 
-      for (const { selection, period } of aggregatedSentences) {
-        for (const mId of selection) {
-          const metric = METRICS.find(x => x.id === mId);
-          if (!metric) continue;
-          const points = calculateStat(seriesEntries, mId, period);
-          const chartPoints = points.map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
+      for (const { period, mId } of pairs) {
+        const metric = METRICS.find(x => x.id === mId);
+        if (!metric) continue;
+        const points = calculateStat(seriesEntries, mId, period);
+        const chartPoints = points.map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
 
-          if (chartPoints.length > 0) {
-            const metricLabel = aggregatedSentences.length > 1
-              ? `${metric.label} (${period})`
-              : metric.label;
-            datasets.push({
-              label: metricLabel,
-              data: chartPoints,
-              borderColor: metric.color,
-              borderWidth: 2,
-              tension: 0.2,
-            });
+        if (chartPoints.length > 0) {
+          const metricLabel = distinctPeriods > 1
+            ? `${metric.label} (${period})`
+            : metric.label;
+          datasets.push({
+            label: metricLabel,
+            data: chartPoints,
+            borderColor: metric.color,
+            borderWidth: 2,
+            tension: 0.2,
+          });
 
-            if (rId && win >= 2) {
-              const runningPoints = calculateRunningMetric(
-                points, rId, win
-              ).map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
+          if (rId && win >= 2) {
+            const runningPoints = calculateRunningMetric(
+              points, rId, win
+            ).map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
 
-              if (runningPoints.length > 0) {
-                datasets.push({
-                  label: `Rolling ${metricLabel} (${rId})`,
-                  data: runningPoints,
-                  borderColor: metric.color,
-                  borderDash: [8, 4],
-                  borderWidth: 1.5,
-                  pointRadius: 0,
-                  hidePoints: true,
-                });
-              }
+            if (runningPoints.length > 0) {
+              datasets.push({
+                label: `Rolling ${metricLabel} (${rId})`,
+                data: runningPoints,
+                borderColor: metric.color,
+                borderDash: [8, 4],
+                borderWidth: 1.5,
+                pointRadius: 0,
+                hidePoints: true,
+              });
             }
           }
         }

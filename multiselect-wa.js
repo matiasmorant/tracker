@@ -33,12 +33,15 @@ const MultiSelectWa = {
   onupdate({ dom, attrs }) { sync(dom, attrs); },
 
   view({ attrs }) {
-    const { options = [], selectedIds = [], onchange, maxOptionsVisible, ...rest } = attrs;
+    const { options = [], selectedIds = [], onchange, maxOptionsVisible, closeOnChange, ...rest } = attrs;
 
     return m([select, '[multiple][appearance=filled].w-auto'], {
       ...rest,
       'max-options-visible': maxOptionsVisible ?? 20,
-      onchange: e => onchange?.([...e.target.value]),
+      onchange: e => {
+        onchange?.([...e.target.value]);
+        if (closeOnChange) e.target.hide?.();
+      },
       options,
     });
   },

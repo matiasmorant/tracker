@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const PERIOD_OPTIONS = ['none', 'day', 'week', 'month', 'quarter', 'year'];
-const DEFAULT_ANALYSIS_PERIOD = 'day';
+const DEFAULT_ANALYSIS_PERIODS = ['day'];
 
 const STAT_OPTIONS = METRICS.map(({ id, label, color }) => ({ value: id, label, color }));
 const PERIOD_SELECT_OPTIONS = PERIOD_OPTIONS.map(val => ({
@@ -43,11 +43,11 @@ const PERIOD_SELECT_OPTIONS = PERIOD_OPTIONS.map(val => ({
 let sentenceSeq = 0;
 const newSentenceId = () => `analysis-${++sentenceSeq}`;
 
-export function normalizeAnalysisSelection(raw, legacyPeriod = DEFAULT_ANALYSIS_PERIOD) {
+export function normalizeAnalysisSelection(raw, legacyPeriod = DEFAULT_ANALYSIS_PERIODS[0]) {
   if (!Array.isArray(raw)) return [];
   if (raw.every(item => typeof item === 'string')) {
     return raw.length
-      ? [{ id: newSentenceId(), selection: [...raw], period: legacyPeriod }]
+      ? [{ id: newSentenceId(), selection: [...raw], periods: [legacyPeriod] }]
       : [];
   }
   return raw
@@ -55,7 +55,9 @@ export function normalizeAnalysisSelection(raw, legacyPeriod = DEFAULT_ANALYSIS_
     .map(item => ({
       id: item.id ?? newSentenceId(),
       selection: Array.isArray(item.selection) ? [...item.selection] : [],
-      period: item.period ?? legacyPeriod,
+      periods: Array.isArray(item.periods)
+        ? [...item.periods]
+        : [item.period ?? legacyPeriod],
     }));
 }
 
@@ -90,10 +92,10 @@ const SeriesChartConfig = () => {
 
     series.config = {
       ...series.config,
-      analysisSelection: analysisSelection.map(({ id, selection, period }) => ({
+      analysisSelection: analysisSelection.map(({ id, selection, periods }) => ({
         id,
         selection: [...selection],
-        period,
+        periods: [...periods],
       })),
       chartSettings: { ...chartSettings },
     };
@@ -111,7 +113,7 @@ const SeriesChartConfig = () => {
       if (sel.length) {
         analysisSelection = [
           ...analysisSelection,
-          { id: newSentenceId(), selection: [...sel], period: DEFAULT_ANALYSIS_PERIOD },
+          { id: newSentenceId(), selection: [...sel], periods: [...DEFAULT_ANALYSIS_PERIODS] },
         ];
         save();
       }
@@ -126,9 +128,13 @@ const SeriesChartConfig = () => {
     );
     save();
   };
-  const onPeriodChange        = (index, e) => {
+  const onPeriodsChange       = (index, periods) => {
+    if (periods.length === 0) {
+      onRemoveSentence(index);
+      return;
+    }
     analysisSelection = analysisSelection.map((s, i) =>
-      i === index ? { ...s, period: e.target.value } : s
+      i === index ? { ...s, periods: [...periods] } : s
     );
     save();
   };
@@ -195,7 +201,7 @@ const SeriesChartConfig = () => {
             m('.wa-stack.gap-9',
               [
                 ...analysisSelection,
-                { id: 'add-statistic', selection: [], period: DEFAULT_ANALYSIS_PERIOD },
+                { id: 'add-statistic', selection: [], periods: DEFAULT_ANALYSIS_PERIODS },
               ].map((sentence, index) =>
                 m(Sentence, { key: sentence.id },
                   index < analysisSelection.length ? 'Show' : 'Add Statistic',
@@ -203,18 +209,21 @@ const SeriesChartConfig = () => {
                     options:          STAT_OPTIONS,
                     selectedIds:      sentence.selection,
                     onchange:         sel => onAnalysisChange(index, sel),
+                    closeOnChange:    index === analysisSelection.length,
                   }),
                   index < analysisSelection.length && [
                     'for each',
-                    m([select,'[data-setting=period]'], {
-                      value: sentence.period,
-                      onchange: e => onPeriodChange(index, e),
-                      options: PERIOD_SELECT_OPTIONS,
+                    m([MultiSelectWa,'[placeholder="Select period"][data-setting=periods].max-w-64'], {
+                      options:      PERIOD_SELECT_OPTIONS,
+                      selectedIds:  sentence.periods,
+                      onchange:     periods => onPeriodsChange(index, periods),
                     }),
-                    m([button,'.plain.small.danger'], {
-                      onclick: () => onRemoveSentence(index),
-                      title: 'Remove statistic',
-                    }, m(icon`trash`+'[label=delete]')),
+                    m('wa-dropdown',
+                      m([button, '.plain[slot=trigger]'], m(icon`ellipsis-vertical`)),
+                      m('wa-dropdown-item[variant=danger]', {
+                        onclick: () => onRemoveSentence(index),
+                      }, [m(icon`trash`+'[slot=icon]'), 'Delete']),
+                    ),
                   ]
                 )
               ),
