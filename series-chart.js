@@ -1,7 +1,7 @@
 import { format } from './utils.js';
 import { calculateStat, calculateRunningMetric } from './analytics.js';
 import db from './db.js';
-import SeriesChartConfig from './series-chart-config.js';
+import SeriesChartConfig, { normalizeAnalysisSelection } from './series-chart-config.js';
 import ChronosChart from './chronos-chart.js';
 
 const METRICS = [
@@ -41,7 +41,7 @@ const SeriesChart = () => {
   let entries           = [];
   let allSeries         = [];
   let chartSettings     = { ...DEFAULT_CHART_SETTINGS };
-  let analysisSelection = ['mean', 'dayMean', 'count'];
+  let analysisSelection = [];
   let collapsed         = true;
   let isDark            = isDarkMode();
   let loadedSeriesId    = null;
@@ -57,18 +57,17 @@ const SeriesChart = () => {
     entries.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
     allSeries = await db.series.toArray();
 
-    if (series.config) {
-      if (series.config.analysisSelection) {
-        analysisSelection = [...series.config.analysisSelection];
-      }
-      if (series.config.chartSettings) {
-        chartSettings = {
-          ...DEFAULT_CHART_SETTINGS,
-          ...series.config.chartSettings,
-          compareSeriesIds: series.config.chartSettings.compareSeriesIds ?? [],
-        };
-      }
+    if (series.config?.chartSettings) {
+      chartSettings = {
+        ...DEFAULT_CHART_SETTINGS,
+        ...series.config.chartSettings,
+        compareSeriesIds: series.config.chartSettings.compareSeriesIds ?? [],
+      };
     }
+    analysisSelection = normalizeAnalysisSelection(
+      series.config?.analysisSelection,
+      chartSettings.period
+    );
     m.redraw();
   }
 
@@ -96,7 +95,11 @@ const SeriesChart = () => {
     const win = chartSettings.window;
 
     function addSeries(seriesEntries, label, color, isComparison = false) {
-      if (chartSettings.period === 'none') {
+      const aggregatedSentences = analysisSelection.filter(s => s.period !== 'none');
+      const showRaw = aggregatedSentences.length === 0 || analysisSelection.some(s => s.period === 'none');
+      const suffix = period => (period === 'day' ? '' : ' 12:00:00.000Z');
+
+      const pushRaw = () => {
         datasets.push({
           label,
           data: seriesEntries.map(e => ({ x: e.timestamp, y: e.value })),
@@ -123,57 +126,69 @@ const SeriesChart = () => {
             });
           }
         }
-      } else {
-        const suffix = chartSettings.period === 'day' ? '' : ' 12:00:00.000Z';
+      };
 
-        if (isComparison) {
-          const points = calculateStat(seriesEntries, 'mean', chartSettings.period)
-            .map(p => ({ x: p.timestamp + suffix, y: p.value }));
+      if (isComparison) {
+        if (!aggregatedSentences.length) {
+          pushRaw();
+          return;
+        }
+        const period = aggregatedSentences[0].period;
+        const points = calculateStat(seriesEntries, 'mean', period)
+          .map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
 
-          if (points.length > 0) {
+        if (points.length > 0) {
+          datasets.push({
+            label: `${label} (mean)`,
+            data: points,
+            borderColor: color,
+            borderWidth: 1.5,
+            borderDash: [10, 2],
+            tension: 0.2,
+          });
+        }
+        return;
+      }
+
+      if (showRaw) pushRaw();
+
+      for (const { selection, period } of aggregatedSentences) {
+        for (const mId of selection) {
+          const metric = METRICS.find(x => x.id === mId);
+          if (!metric) continue;
+          const points = calculateStat(seriesEntries, mId, period);
+          const chartPoints = points.map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
+
+          if (chartPoints.length > 0) {
+            const metricLabel = aggregatedSentences.length > 1
+              ? `${metric.label} (${period})`
+              : metric.label;
             datasets.push({
-              label: `${label} (mean)`,
-              data: points,
-              borderColor: color,
-              borderWidth: 1.5,
-              borderDash: [10, 2],
+              label: metricLabel,
+              data: chartPoints,
+              borderColor: metric.color,
+              borderWidth: 2,
               tension: 0.2,
             });
-          }
-        } else {
-          analysisSelection.forEach(mId => {
-            const metric = METRICS.find(x => x.id === mId);
-            const points = calculateStat(seriesEntries, mId, chartSettings.period);
-            const chartPoints = points.map(p => ({ x: p.timestamp + suffix, y: p.value }));
 
-            if (chartPoints.length > 0) {
-              datasets.push({
-                label: metric.label,
-                data: chartPoints,
-                borderColor: metric.color,
-                borderWidth: 2,
-                tension: 0.2,
-              });
+            if (rId && win >= 2) {
+              const runningPoints = calculateRunningMetric(
+                points, rId, win
+              ).map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
 
-              if (rId && win >= 2) {
-                const runningPoints = calculateRunningMetric(
-                  points, rId, win
-                ).map(p => ({ x: p.timestamp + suffix, y: p.value }));
-
-                if (runningPoints.length > 0) {
-                  datasets.push({
-                    label: `Rolling ${metric.label} (${rId})`,
-                    data: runningPoints,
-                    borderColor: metric.color,
-                    borderDash: [8, 4],
-                    borderWidth: 1.5,
-                    pointRadius: 0,
-                    hidePoints: true,
-                  });
-                }
+              if (runningPoints.length > 0) {
+                datasets.push({
+                  label: `Rolling ${metricLabel} (${rId})`,
+                  data: runningPoints,
+                  borderColor: metric.color,
+                  borderDash: [8, 4],
+                  borderWidth: 1.5,
+                  pointRadius: 0,
+                  hidePoints: true,
+                });
               }
             }
-          });
+          }
         }
       }
     }
@@ -235,11 +250,14 @@ const SeriesChart = () => {
 
   function handleConfigUpdated({ series: updatedSeries }) {
     if (updatedSeries.config) {
-      if (updatedSeries.config.analysisSelection) {
-        analysisSelection = [...updatedSeries.config.analysisSelection];
-      }
       if (updatedSeries.config.chartSettings) {
         chartSettings = { ...chartSettings, ...updatedSeries.config.chartSettings };
+      }
+      if (updatedSeries.config.analysisSelection) {
+        analysisSelection = normalizeAnalysisSelection(
+          updatedSeries.config.analysisSelection,
+          chartSettings.period
+        );
       }
     }
     updateChart();

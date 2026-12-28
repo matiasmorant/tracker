@@ -32,6 +32,32 @@ const DEFAULT_SETTINGS = {
 };
 
 const PERIOD_OPTIONS = ['none', 'day', 'week', 'month', 'quarter', 'year'];
+const DEFAULT_ANALYSIS_PERIOD = 'day';
+
+const STAT_OPTIONS = METRICS.map(({ id, label, color }) => ({ value: id, label, color }));
+const PERIOD_SELECT_OPTIONS = PERIOD_OPTIONS.map(val => ({
+  value: val,
+  label: val === 'none' ? 'Raw Data' : val[0].toUpperCase() + val.slice(1),
+}));
+
+let sentenceSeq = 0;
+const newSentenceId = () => `analysis-${++sentenceSeq}`;
+
+export function normalizeAnalysisSelection(raw, legacyPeriod = DEFAULT_ANALYSIS_PERIOD) {
+  if (!Array.isArray(raw)) return [];
+  if (raw.every(item => typeof item === 'string')) {
+    return raw.length
+      ? [{ id: newSentenceId(), selection: [...raw], period: legacyPeriod }]
+      : [];
+  }
+  return raw
+    .filter(item => item && typeof item === 'object')
+    .map(item => ({
+      id: item.id ?? newSentenceId(),
+      selection: Array.isArray(item.selection) ? [...item.selection] : [],
+      period: item.period ?? legacyPeriod,
+    }));
+}
 
 // ---------------------------------------------------------------------------
 // SeriesChartConfig  –  attrs: { seriesId, onConfigUpdated? }
@@ -52,7 +78,10 @@ const SeriesChartConfig = () => {
     series    = await db.series.get(parseInt(seriesId));
     allSeries = await db.series.toArray();
     chartSettings     = series.config?.chartSettings     ?? {};
-    analysisSelection = series.config?.analysisSelection ?? [];
+    analysisSelection = normalizeAnalysisSelection(
+      series.config?.analysisSelection,
+      chartSettings.period ?? undefined
+    );
     m.redraw();
   }
 
@@ -61,7 +90,11 @@ const SeriesChartConfig = () => {
 
     series.config = {
       ...series.config,
-      analysisSelection: [...analysisSelection],
+      analysisSelection: analysisSelection.map(({ id, selection, period }) => ({
+        id,
+        selection: [...selection],
+        period,
+      })),
       chartSettings: { ...chartSettings },
     };
 
@@ -73,8 +106,33 @@ const SeriesChartConfig = () => {
 
   // ── event handlers ────────────────────────────────────────────────────────
 
-  const onAnalysisChange      = sel    => { analysisSelection              = [...sel];                      save(); };
-  const onPeriodChange        = e      => { chartSettings.period           = e.target.value;                save(); };
+  const onAnalysisChange = (index, sel) => {
+    if (index === analysisSelection.length) {
+      if (sel.length) {
+        analysisSelection = [
+          ...analysisSelection,
+          { id: newSentenceId(), selection: [...sel], period: DEFAULT_ANALYSIS_PERIOD },
+        ];
+        save();
+      }
+      return;
+    }
+    if (sel.length === 0) {
+      onRemoveSentence(index);
+      return;
+    }
+    analysisSelection = analysisSelection.map((s, i) =>
+      i === index ? { ...s, selection: [...sel] } : s
+    );
+    save();
+  };
+  const onPeriodChange        = (index, e) => {
+    analysisSelection = analysisSelection.map((s, i) =>
+      i === index ? { ...s, period: e.target.value } : s
+    );
+    save();
+  };
+  const onRemoveSentence      = index => { analysisSelection              = analysisSelection.filter((_, i) => i !== index); save(); };
   const onRunningMetricChange = e      => { chartSettings.runningMetric    = e.target.value;                save(); };
   const onWindowChange        = e      => { chartSettings.window           = parseInt(e.target.value) || 7; save(); };
   const onCompareChange       = sel    => { chartSettings.compareSeriesIds = sel;                           save(); };
@@ -135,24 +193,30 @@ const SeriesChartConfig = () => {
           // ── Statistics ──────────────────────────────────────────────────
           m([section,'[title=Statistics][icon=chart-line]'],
             m('.wa-stack.gap-9',
-              m(Sentence,
-                analysisSelection.length > 0 ? 'Show' : 'Add Statistic',
-                m([MultiSelectWa,'[placeholder="Select statistic"][data-setting=analysisSelection].max-w-68'], {
-                  options:          METRICS.map(({ id, label, color }) => ({ value: id, label, color })),
-                  selectedIds:       analysisSelection,
-                  onchange:          onAnalysisChange,
-                }),
-                analysisSelection.length > 0 && [
-                  'for each',
-                  m([select,'[data-setting=period]'], {
-                    value: settings.period,
-                    onchange: onPeriodChange,
-                    options: PERIOD_OPTIONS.map(val => ({
-                      value: val,
-                      label: val === 'none' ? 'Raw Data' : val[0].toUpperCase() + val.slice(1),
-                    })),
-                  })
-                ]
+              [
+                ...analysisSelection,
+                { id: 'add-statistic', selection: [], period: DEFAULT_ANALYSIS_PERIOD },
+              ].map((sentence, index) =>
+                m(Sentence, { key: sentence.id },
+                  index < analysisSelection.length ? 'Show' : 'Add Statistic',
+                  m([MultiSelectWa,'[placeholder="Select statistic"][data-setting=analysisSelection].max-w-68'], {
+                    options:          STAT_OPTIONS,
+                    selectedIds:      sentence.selection,
+                    onchange:         sel => onAnalysisChange(index, sel),
+                  }),
+                  index < analysisSelection.length && [
+                    'for each',
+                    m([select,'[data-setting=period]'], {
+                      value: sentence.period,
+                      onchange: e => onPeriodChange(index, e),
+                      options: PERIOD_SELECT_OPTIONS,
+                    }),
+                    m([button,'.plain.small.danger'], {
+                      onclick: () => onRemoveSentence(index),
+                      title: 'Remove statistic',
+                    }, m(icon`trash`+'[label=delete]')),
+                  ]
+                )
               ),
               m(Sentence,
                 settings.runningMetric ? 'Show running' : 'Add running statistic',
