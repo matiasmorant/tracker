@@ -8,7 +8,6 @@ import {
   STAT_OPTIONS,
   PERIOD_SELECT_OPTIONS,
   DEFAULT_ANALYSIS_PERIODS,
-  newSentenceId,
   normalizeAnalysisSelection,
 } from './chart-config.js';
 
@@ -55,15 +54,9 @@ const SeriesChartConfig = () => {
 
   // ── event handlers ────────────────────────────────────────────────────────
 
-  function removeSentence(index) {
-    analysisSelection = analysisSelection.filter((_, i) => i !== index);
-    save();
-  }
-
   function updateSentence(index, patch) {
     if (index === analysisSelection.length) {
       const next = {
-        id: newSentenceId(),
         selection: [],
         periods: [...DEFAULT_ANALYSIS_PERIODS],
         ...patch,
@@ -76,16 +69,14 @@ const SeriesChartConfig = () => {
     }
     const next = { ...analysisSelection[index], ...patch };
     if (!next.selection.length || !next.periods.length) {
-      removeSentence(index);
+      analysisSelection = analysisSelection.filter((_, i) => i !== index);
+      save();
       return;
     }
     analysisSelection = analysisSelection.map((s, i) => i === index ? next : s);
     save();
   }
 
-  const onAnalysisChange      = (index, sel)     => updateSentence(index, { selection: [...sel] });
-  const onPeriodsChange       = (index, periods) => updateSentence(index, { periods: [...periods] });
-  const onRemoveSentence      = removeSentence;
   const onRunningMetricChange = e                => { chartSettings.runningMetric    = e.target.value;                save(); };
   const onWindowChange        = e                => { chartSettings.window           = parseInt(e.target.value) || 7; save(); };
   const onCompareChange       = sel              => { chartSettings.compareSeriesIds = sel;                           save(); };
@@ -116,8 +107,10 @@ const SeriesChartConfig = () => {
       }
 
       const otherSeries = allSeries.filter(s => s.id !== series.id);
-      const settings    = { ...DEFAULT_SETTINGS, ...chartSettings };
+      const settings = { ...DEFAULT_SETTINGS, ...chartSettings };
       const Sentence = '.wa-cluster.items-center.gap-2.text-(sm quiet)';
+      const Grid     = '.grid.grid-cols-5-auto.gap-x-2.items-center.justify-items-center.text-(sm quiet)';
+      const Suffix   = '.inline-flex.items-center.gap-1';
 
       return m('#configPanel.wa-stack.gap-4.p-4.bg-lowered',
 
@@ -145,34 +138,45 @@ const SeriesChartConfig = () => {
 
           // ── Statistics ──────────────────────────────────────────────────
           m([section,'[title=Statistics][icon=chart-line]'],
-            m('.wa-stack.gap-9',
-              [
-                ...analysisSelection,
-                { id: 'add-statistic', selection: [], periods: DEFAULT_ANALYSIS_PERIODS },
-              ].map((sentence, index) =>
-                m(Sentence, { key: sentence.id },
-                  index < analysisSelection.length ? 'Show' : 'Add Statistic',
+            m('.wa-stack.gap-6.w-max',
+              m(Grid,
+                analysisSelection.map((sentence, index) => [
+                  index === 0 ? 'Show' : 'and',
                   m([MultiSelectWa,'[placeholder="Select statistic"][data-setting=analysisSelection].max-w-68'], {
-                    options:          STAT_OPTIONS,
-                    selectedIds:      sentence.selection,
-                    onchange:         sel => onAnalysisChange(index, sel),
-                    closeOnChange:    index === analysisSelection.length,
+                    options:      STAT_OPTIONS,
+                    selectedIds:  sentence.selection,
+                    onchange:     sel => updateSentence(index, { selection: [...sel] }),
                   }),
-                  index < analysisSelection.length && [
-                    'for each',
-                    m([MultiSelectWa,'[placeholder="Select period"][data-setting=periods].max-w-64'], {
-                      options:      PERIOD_SELECT_OPTIONS,
-                      selectedIds:  sentence.periods,
-                      onchange:     periods => onPeriodsChange(index, periods),
-                    }),
+                  'for each',
+                  m([MultiSelectWa,'[placeholder="Select period"][data-setting=periods].max-w-64'], {
+                    options:      PERIOD_SELECT_OPTIONS,
+                    selectedIds:  sentence.periods,
+                    onchange:     periods => updateSentence(index, { periods: [...periods] }),
+                  }),
+                  m(Suffix,
+                    ',',
                     m('wa-dropdown',
                       m([button, '.plain[slot=trigger]'], m(icon`ellipsis-vertical`)),
                       m('wa-dropdown-item[variant=danger]', {
-                        onclick: () => onRemoveSentence(index),
+                        onclick: () => {
+                          analysisSelection = analysisSelection.filter((_, i) => i !== index);
+                          save();
+                        },
                       }, [m(icon`trash`+'[slot=icon]'), 'Delete']),
                     ),
-                  ]
-                )
+                  ),
+                ]),
+                analysisSelection.length ? 'and' : 'Show',
+                m([select, '[appearance=filled].w-40'], {
+                  placeholder: 'Select statistic',
+                  onchange: e => {
+                    const value = e.target.value;
+                    if (!value) return;
+                    e.target.value = '';
+                    updateSentence(analysisSelection.length, { selection: [value] });
+                  },
+                  options: STAT_OPTIONS,
+                }),
               ),
               m(Sentence,
                 settings.runningMetric ? 'Show running' : 'Add running statistic',
