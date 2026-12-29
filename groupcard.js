@@ -93,7 +93,8 @@ const getButtonIcon = (series, isRunning) => {
     const action = series.config?.quickAddAction || 'manual';
     switch(action) {
         case 'increment': return m("span.text-sm.font-black", "+1");
-        case 'chronometer': return m(icon`play`);
+        case 'chronometer':
+        case 'exclusiveChronometer': return m(icon`play`);
         case 'currentTime': return m(icon`clock`);
         default: return m(icon`plus`);
     }

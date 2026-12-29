@@ -60,25 +60,43 @@ class ChronosDB extends Dexie {
     }
 
     // --- Generic Internal Helpers ---
-    isChrono(series) { return series.config?.quickAddAction === 'chronometer'; }
+    isChrono(series) {
+        const action = series.config?.quickAddAction;
+        return action === 'chronometer' || action === 'exclusiveChronometer';
+    }
+
+    isExclusiveChrono(series) { return series.config?.quickAddAction === 'exclusiveChronometer'; }
 
     isRunning(series) {
         if (!this.isChrono(series)) return false;
         return !!series.startTime;
     }
 
+    async stopRunningChrono(chrono) {
+        if (!this.isRunning(chrono)) return;
+        const elapsed = elapsedSeconds(chrono);
+        chrono.startTime = null;
+        await this.series.put(chrono);
+        return await this.saveEntry({
+            timestamp: format.dateTime(new Date()),
+            value: elapsed,
+            notes: '',
+            seriesId: chrono.id
+        });
+    }
+
     async toggle(chrono) {
         if (!this.isChrono(chrono)) { throw new Error('Series is not a chronometer'); }
         if (this.isRunning(chrono)) {
-            const elapsed = elapsedSeconds(chrono);
-            chrono.startTime = null;
-            await this.series.put(chrono);
-            return await this.saveEntry({
-                timestamp: format.dateTime(new Date()),
-                value: elapsed,
-                notes: '',
-                seriesId: chrono.id
-            });
+            return await this.stopRunningChrono(chrono);
+        }
+        if (this.isExclusiveChrono(chrono)) {
+            const running = await this.series.toArray();
+            for (const s of running) {
+                if (s.id !== chrono.id && this.isExclusiveChrono(s) && this.isRunning(s)) {
+                    await this.stopRunningChrono(s);
+                }
+            }
         }
         chrono.startTime = new Date().toISOString();
         return await this.series.put(chrono);
@@ -117,7 +135,7 @@ class ChronosDB extends Dexie {
     async quickAction(series) {
         const action = series.config?.quickAddAction;
         if (action === 'increment'  ) { await this.quickIncrement(series); }
-        if (action === 'chronometer') { await this.toggle(series); }
+        if (action === 'chronometer' || action === 'exclusiveChronometer') { await this.toggle(series); }
         if (action === 'currentTime') { await this.quickCurrentTime(series); }
     }
 

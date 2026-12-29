@@ -193,6 +193,7 @@ function SeriesConfiguration() {
                                     ...(series.type === 'time' ? [
                                         { value: 'currentTime', label: 'Stamp Current Time' },
                                         { value: 'chronometer', label: 'Start/Stop Chronometer' },
+                                        { value: 'exclusiveChronometer', label: 'Exclusive Chronometer' },
                                     ] : []),
                                 ],
                             }),
@@ -203,6 +204,17 @@ function SeriesConfiguration() {
                                     'Sets the action triggered by the ',
                                     m('strong.text-brand', 'plus (+)'),
                                     ' icon on your dashboard for this series.',
+                                ),
+                                m('ul.text-xs.text-quiet.mt-2.pl-4.list-disc',
+                                    (series.type === 'number' ? [
+                                        m('li', [m('strong', 'Manual'), ': opens the entry form.']),
+                                        m('li', [m('strong', '+1'), ': increments today\'s value (or creates it).']),
+                                    ] : [
+                                        m('li', [m('strong', 'Manual'), ': opens the entry form.']),
+                                        m('li', [m('strong', 'Stamp Current Time'), ': saves the current time of day as a duration.']),
+                                        m('li', [m('strong', 'Start/Stop Chronometer'), ': starts or stops this timer and saves elapsed time when stopped.']),
+                                        m('li', [m('strong', 'Exclusive Chronometer'), ': like chronometer, but starting it stops other running exclusive chronometers.']),
+                                    ])
                                 ),
                             ),
                         )
