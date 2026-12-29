@@ -1,26 +1,15 @@
 import db from './db.js';
 import { format } from './utils.js';
-import { calculateSeriesSummary } from './analytics.js';
+import { calculateSeriesSummary, getSummaryConfigs } from './analytics.js';
 import {PeriodSelector, StatSelect} from './period-selector.js'
 import GroupCard from './groupcard.js';
 
 function getSummaryPreviews(series, entries) {
     if (!series || !entries.length) return [];
 
-    const summaries = series.config?.summaries;
-
-    if (Array.isArray(summaries) && summaries.length > 0) {
-        return summaries.map(cfg =>
-            calculateSeriesSummary(series, entries, format.duration, cfg) || 'No Data'
-        );
-    }
-
-    // Legacy fallback
-    const legacyCfg = {
-        period: 'all',
-        operation: series.config?.stat || 'mean',
-    };
-    return [calculateSeriesSummary(series, entries, format.duration, legacyCfg) || 'No Data'];
+    return getSummaryConfigs(series).map(cfg =>
+        calculateSeriesSummary(series, entries, format.duration, cfg) || 'No Data'
+    );
 }
 
 function SeriesConfiguration() {
@@ -55,8 +44,8 @@ function SeriesConfiguration() {
 
     function _ensureSummaries() {
         _ensureConfig();
-        if (!Array.isArray(series.config.summaries) || !series.config.summaries.length) {
-            series.config.summaries = [{ period: 'all', operation: 'mean' }];
+        if (!Array.isArray(series.config.summaries)) {
+            series.config.summaries = getSummaryConfigs(series);
         }
     }
 
@@ -74,7 +63,6 @@ function SeriesConfiguration() {
 
     function _removeSummary(index) {
         _ensureSummaries();
-        if (series.config.summaries.length <= 1) return;
         series.config.summaries.splice(index, 1);
         _save();
     }
@@ -123,9 +111,7 @@ function SeriesConfiguration() {
 
             const cfg = series?.config ?? {};
 
-            const summaries = cfg?.summaries?.length
-                ? cfg.summaries
-                : [{ period: 'all', operation: 'mean' }];
+            const summaries = getSummaryConfigs(series);
             const previews  = getSummaryPreviews(series, entries);
             const previewSeries = { ...series, summaries: previews };
             const group = series?.group ? groups.find(g => g.name === series.group) : null;
@@ -168,9 +154,11 @@ function SeriesConfiguration() {
                     ]),
 
                     m([section,'[title="Dashboard Summary"][icon=calculator]'], [
-                        m('.grid.grid-cols-3-auto.gap-2.py-2',
-                            summaries.flatMap((s, i) => _viewSummaryRow(s, i, summaries.length))
-                        ),
+                        summaries.length > 0
+                            ? m('.grid.grid-cols-3-auto.gap-2.py-2',
+                                summaries.flatMap((s, i) => _viewSummaryRow(s, i, summaries.length))
+                            )
+                            : m('.py-2.text-xs.text-quiet', 'No summaries'),
                         m([button, '.plain.brand.small'], 
                             { onclick: _addSummary, }, 
                             m(icon`plus`),

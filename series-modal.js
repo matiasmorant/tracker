@@ -1,6 +1,5 @@
 import { Actions } from './mithril-state-actions.js';
 import db from './db.js';
-import { withDefaults } from './utils.js';
 import { ModalForm } from './modal-form.js';
 
 const SeriesModal = ModalForm({
@@ -13,12 +12,20 @@ const SeriesModal = ModalForm({
   onOpen: async ({ series }) => {
     const allGroups = await db.groups.toArray();
     const groups = allGroups.slice().sort((a, b) => a.name.localeCompare(b.name));
-    return  { lastSeries: series, form: withDefaults(series, {
-      name:   '',
-      type:   'number',
-      group:  '',
-      config: { summaryMetrics: [], summaries: [], quickAddAction: 'manual' },
-    }), groups };
+    const form = {
+      name:  series?.name ?? '',
+      type:  series?.type ?? 'number',
+      group: series?.group ?? '',
+      config: {
+        summaryMetrics: [],
+        quickAddAction: 'manual',
+        ...series?.config,
+        summaries: Array.isArray(series?.config?.summaries)
+          ? series.config.summaries.map(s => ({ ...s }))
+          : [{ period: 'all', operation: 'mean' }],
+      },
+    };
+    return { lastSeries: series, form, groups };
   },
   label: (state) => state.lastSeries ? 'Edit Series' : 'Create New Series',
   prepareData: (state) => {

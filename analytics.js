@@ -115,6 +115,15 @@ export function filterByRange(entries, range = 'all', customDays = 30) {
     return entries.filter(x => parseISO(x.timestamp) >= cutoffDate);
 }
 
+export function getSummaryConfigs(series) {
+    const summaries = series?.config?.summaries;
+    if (Array.isArray(summaries)) {
+        return summaries;
+    }
+
+    return [{ period: 'all', operation: 'mean' }];
+}
+
 export function calculateSeriesSummary(series, entries, formatDuration, summaryConfig = null) {
     if (!series || !entries || entries.length === 0) {
         return null;

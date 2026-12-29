@@ -1,5 +1,5 @@
 import { format } from './utils.js';
-import { calculateSeriesSummary } from './analytics.js';
+import { calculateSeriesSummary, getSummaryConfigs } from './analytics.js';
 import db from './db.js';
 import GroupCard from './groupcard.js';
 import MultiSelect from './multiselect.js';
@@ -15,8 +15,7 @@ let selectedGroups = [];
 const withSummaries = async (seriesList) => {
     for (const serie of seriesList) {
         const entries = await db.entries.where({seriesId: serie.id}).toArray();
-        const configs = serie.config?.summaries || [null];
-        serie.summaries = configs.map(config =>
+        serie.summaries = getSummaryConfigs(serie).map(config =>
             calculateSeriesSummary(serie, entries, format.duration, config)
         ).filter(s => s && s.trim() !== '');
     }
