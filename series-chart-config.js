@@ -157,6 +157,13 @@ const SeriesChartConfig = () => {
                     ',',
                     m('wa-dropdown',
                       m([button, '.plain[slot=trigger]'], m(icon`ellipsis-vertical`)),
+                      m('wa-dropdown-item', {
+                        onclick: () => updateSentence(index, { compensateEnds: !sentence.compensateEnds }),
+                      }, [
+                        sentence.compensateEnds ? m(icon`check`+'[slot=icon]') : null,
+                        'Compensate ends',
+                      ]),
+                      m('wa-divider'),
                       m('wa-dropdown-item[variant=danger]', {
                         onclick: () => {
                           analysisSelection = analysisSelection.filter((_, i) => i !== index);

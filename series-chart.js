@@ -114,8 +114,8 @@ const SeriesChart = () => {
           pushRaw();
           return;
         }
-        const period = pairs[0].period;
-        const points = calculateStat(seriesEntries, 'mean', period)
+        const { period, compensateEnds } = pairs[0];
+        const points = calculateStat(seriesEntries, 'mean', period, { compensateEnds })
           .map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
 
         if (points.length > 0) {
@@ -133,10 +133,10 @@ const SeriesChart = () => {
 
       if (showRaw) pushRaw();
 
-      for (const { period, mId } of pairs) {
+      for (const { period, mId, compensateEnds } of pairs) {
         const metric = METRICS.find(x => x.id === mId);
         if (!metric) continue;
-        const points = calculateStat(seriesEntries, mId, period);
+        const points = calculateStat(seriesEntries, mId, period, { compensateEnds });
         const chartPoints = points.map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
 
         if (chartPoints.length > 0) {
