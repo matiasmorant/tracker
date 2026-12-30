@@ -86,7 +86,7 @@ function referencePeriods(period, targetStart, firstEntryDay, today, historyCoun
 
     const targetKey = format.day(targetStart);
     const eligible  = [];
-    for (let cur = start; cur < today; cur = def.add(cur, 1)) {
+    for (let cur = start; def.add(cur, 1) <= today; cur = def.add(cur, 1)) {
         const key = format.day(cur);
         if (key !== targetKey) eligible.push({ cur, key });
     }
@@ -193,7 +193,9 @@ export function calculateRunningMetric(entries, metric, windowSize) {
 
     return _.slide(entries, windowSize, (windowEntries) => {
         const mid   = windowEntries[midOffset];
-        const value = calculateStat(windowEntries, metric);
+        const days  = _.map(windowEntries, e => calendarDay(e.timestamp));
+        const dayCount = differenceInCalendarDays(_.max(days), _.min(days)) + 1;
+        const value = calculateStat(windowEntries, metric, 'none', { dayCount });
 
         return value !== undefined && mid?.timestamp
             ? { timestamp: mid.timestamp, value }
@@ -215,7 +217,7 @@ export function filterByRange(entries, range = 'all', customDays = 30) {
         case 'month'   : cutoffDate = subMonths (now, 1); break;
         case 'quarter' : cutoffDate = subMonths (now, 3); break;
         case 'year'    : cutoffDate = subYears  (now, 1); break;
-        case 'custom'  : cutoffDate = subDays   (now, customDays); break;
+        case 'custom'  : cutoffDate = startOfDay(subDays(now, Math.max(0, Number(customDays) - 1))); break;
         default: return entries;
     }
 
