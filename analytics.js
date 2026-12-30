@@ -1,14 +1,31 @@
-import { subDays,subMonths,subYears,startOfDay,startOfWeek,startOfMonth,startOfQuarter,startOfYear,isWithinInterval,parseISO,differenceInDays,differenceInCalendarDays,addDays,addWeeks,addMonths,addQuarters,addYears } from 'date-fns';
+import { subDays,subMonths,subYears,startOfDay,startOfWeek,startOfMonth,startOfQuarter,startOfYear,parseISO,differenceInCalendarDays,addDays,addWeeks,addMonths,addQuarters,addYears } from 'date-fns';
 import { format } from './utils.js';
 
+const HISTORY_PERIODS = 8;
+
+const PERIOD_BOUNDS = {
+    day    : { start: startOfDay,                               add: addDays },
+    today  : { start: startOfDay,                               add: addDays },
+    week   : { start: d => startOfWeek(d, { weekStartsOn: 0 }), add: addWeeks },
+    month  : { start: startOfMonth,                             add: addMonths },
+    quarter: { start: startOfQuarter,                           add: addQuarters },
+    year   : { start: startOfYear,                              add: addYears },
+};
+
 function periodKey(period, date) {
-    if (period === 'day'     ) { return startOfDay     (date); }
-    if (period === 'week'    ) { return startOfWeek    (date, { weekStartsOn: 0 }); }
-    if (period === 'month'   ) { return startOfMonth   (date); }
-    if (period === 'quarter' ) { return startOfQuarter (date); }
-    if (period === 'year'    ) { return startOfYear    (date); }
-    if (period === 'today'   ) { return startOfDay     (date); }
-    return null;
+    return PERIOD_BOUNDS[period]?.start(date) ?? null;
+}
+
+function periodBounds(period, date) {
+    const def = PERIOD_BOUNDS[period];
+    if (!def) return null;
+    const start = def.start(date);
+    const end   = def.add(start, 1);
+    return { start, end, days: differenceInCalendarDays(end, start) };
+}
+
+function calendarDay(value) {
+    return startOfDay(value instanceof Date ? value : parseISO(value));
 }
 
 const STAT_LABELS = {
@@ -25,22 +42,6 @@ const STAT_LABELS = {
     last    : 'Last'
 };
 
-const PERIOD_BOUNDS = {
-    day    : { start: startOfDay,                                  add: addDays },
-    today  : { start: startOfDay,                                  add: addDays },
-    week   : { start: d => startOfWeek(d, { weekStartsOn: 0 }),    add: addWeeks },
-    month  : { start: startOfMonth,                                add: addMonths },
-    quarter: { start: startOfQuarter,                              add: addQuarters },
-    year   : { start: startOfYear,                                 add: addYears },
-};
-
-function periodBounds(period, date) {
-    const def = PERIOD_BOUNDS[period];
-    if (!def) return null;
-    const start = def.start(date);
-    return { start, end: def.add(start, 1) };
-}
-
 function getQuantile(sortedValues, quantile) {
     const position  = (sortedValues.length - 1) * quantile;
     const base      = Math.floor(position);
@@ -52,138 +53,17 @@ function getQuantile(sortedValues, quantile) {
     return sortedValues[base];
 }
 
-function compensatedStat(values, stat, { coverage, expectedFullCount, historicalMean, dayFactor }) {
-    if (coverage <= 0) return calculateStat(values, stat);
-
-    const n   = values.length;
-    const sum = _.sum(_.map(values, 'value'));
-
-    switch (stat) {
-        case 'sum':
-            return sum / coverage;
-        case 'count':
-            return n / coverage;
-        case 'dayMean':
-            return calculateStat(values, 'dayMean') * dayFactor;
-        case 'mean': {
-            const missing = Math.max(0, expectedFullCount - n);
-            return (sum + missing * historicalMean) / (n + missing);
-        }
-        case 'median':
-        case 'q1':
-        case 'q3': {
-            const missing = Math.max(0, Math.round(expectedFullCount - n));
-            const imputed = [..._.map(values, 'value'), ...Array(missing).fill(historicalMean)];
-            const q = stat === 'q1' ? 0.25 : stat === 'median' ? 0.5 : 0.75;
-            return getQuantile(_.sortBy(imputed), q);
-        }
-        default:
-            return calculateStat(values, stat);
-    }
-}
-
-export function calculateStat(entries, stat, period = 'none', options = {}) {
-    if (_.isEmpty(entries)) return 0;
-    if (period !== 'none') {
-        const keyOf = e => {
-            const date = parseISO(e.timestamp);
-            const key  = periodKey(period, date);
-            return key && format.day(key);
-        };
-
-        if (!options.compensateEnds) {
-            return _(entries)
-                .groupBy(keyOf)
-                .map((g, timestamp) => ({
-                    timestamp,
-                    value: calculateStat(g, stat)
-                }))
-                .sortBy('timestamp')
-                .value();
-        }
-
-        const sorted     = _(entries).map(entry => ({ entry, date: parseISO(entry.timestamp) })).sortBy('date').value();
-        const firstDate  = sorted[0].date;
-        const lastDate   = sorted[sorted.length - 1].date;
-        const groups     = _(sorted)
-            .groupBy(({ date }) => format.day(periodKey(period, date)))
-            .map((items, timestamp) => ({ timestamp, items }))
-            .sortBy('timestamp')
-            .value();
-
-        const completeGroups  = groups.length > 2 ? groups.slice(1, -1) : [];
-        const completeEntries = _.flatMap(completeGroups, g => _.map(g.items, 'entry'));
-        const completeSpanMs  = _.sum(completeGroups.map(g => {
-            const b = periodBounds(period, parseISO(g.timestamp));
-            return b ? b.end - b.start : 0;
-        }));
-        const historicalMean = completeEntries.length
-            ? _.mean(_.map(completeEntries, 'value'))
-            : _.mean(_.map(sorted, ({ entry }) => entry.value));
-        const historicalDensity = completeSpanMs > 0
-            ? completeEntries.length / completeSpanMs
-            : 0;
-
-        return groups.map((g, i) => {
-            const values = _.map(g.items, 'entry');
-            const bounds = periodBounds(period, parseISO(g.timestamp));
-            const fullMs = bounds ? bounds.end - bounds.start : 0;
-            const isEdge = groups.length === 1 || i === 0 || i === groups.length - 1;
-
-            let coverage = 1;
-            let obsStart = firstDate;
-            let obsEnd   = lastDate;
-            if (bounds && fullMs > 0 && isEdge) {
-                if (i === 0 && groups.length > 1) {
-                    coverage = (bounds.end - firstDate) / fullMs;
-                    obsEnd   = addDays(startOfDay(bounds.end), -1);
-                } else if (i === groups.length - 1 && groups.length > 1) {
-                    coverage = (lastDate - bounds.start) / fullMs;
-                    obsStart = bounds.start;
-                } else {
-                    coverage = (lastDate - firstDate) / fullMs;
-                }
-                coverage = Math.max(0, Math.min(1, coverage));
-            }
-
-            if (!isEdge || coverage >= 1) {
-                return { timestamp: g.timestamp, value: calculateStat(values, stat) };
-            }
-
-            const expectedFullCount = historicalDensity > 0
-                ? historicalDensity * fullMs
-                : (coverage > 0 ? values.length / coverage : values.length);
-            const totalDays = bounds ? differenceInCalendarDays(bounds.end, bounds.start) : 1;
-            const coveredDays = bounds
-                ? Math.max(1, Math.min(totalDays,
-                    differenceInCalendarDays(startOfDay(obsEnd), startOfDay(obsStart)) + 1))
-                : 1;
-
-            return {
-                timestamp: g.timestamp,
-                value: compensatedStat(values, stat, {
-                    coverage,
-                    expectedFullCount,
-                    historicalMean,
-                    dayFactor: totalDays > 0 && coverage > 0
-                        ? coveredDays / (totalDays * coverage)
-                        : 1,
-                }),
-            };
-        });
-    }
-
-    const values = _.map(entries, 'value');
+function statOf(items, stat, dayCount) {
+    const values = _.map(items, 'entry.value');
 
     switch (stat) {
         case 'mean':    return _.mean(values);
         case 'dayMean': {
-            const uniqueDays = _(entries)
-                .map(e => e.timestamp ? format.day(parseISO(e.timestamp)) : '')
+            const days = dayCount ?? _(items)
+                .map(e => e.entry.timestamp ? format.day(e.day) : '')
                 .uniq()
                 .size();
-            const sum = _.sum(values);
-            return uniqueDays > 0 ? sum / uniqueDays : 0;
+            return days > 0 ? _.sum(values) / days : 0;
         }
         case 'sum':     return _.sum(values);
         case 'count':   return values.length;
@@ -195,6 +75,113 @@ export function calculateStat(entries, stat, period = 'none', options = {}) {
         case 'first':   return _.first(values);
         case 'last':    return _.last(values);
     }
+}
+
+function referencePeriods(period, targetStart, firstEntryDay, today, historyCount, groupsByTimestamp) {
+    const def = PERIOD_BOUNDS[period];
+    if (!def) return [];
+
+    let start = def.start(firstEntryDay);
+    if (start < firstEntryDay) start = def.add(start, 1);
+
+    const targetKey = format.day(targetStart);
+    const eligible  = [];
+    for (let cur = start; cur < today; cur = def.add(cur, 1)) {
+        const key = format.day(cur);
+        if (key !== targetKey) eligible.push({ cur, key });
+    }
+
+    return eligible
+        .sort((a, b) => Math.abs(+a.cur - +targetStart) - Math.abs(+b.cur - +targetStart) || +a.cur - +b.cur)
+        .slice(0, historyCount)
+        .map(({ key }) => groupsByTimestamp.get(key) || []);
+}
+
+function estimatedStat(items, stat, { days, m, mu, historicalValues }) {
+    const n     = items.length;
+    const sum   = _.sum(_.map(items, 'entry.value'));
+    const total = sum + m * mu;
+
+    switch (stat) {
+        case 'count':   return n + m;
+        case 'sum':     return total;
+        case 'dayMean': return total / days;
+        case 'mean':    return total / (n + m);
+        case 'median':
+        case 'q1':
+        case 'q3': {
+            const k       = Math.round(m);
+            const fillers = _.range(k).map(j => getQuantile(historicalValues, (j + 0.5) / k));
+            const all     = _.sortBy([..._.map(items, 'entry.value'), ...fillers]);
+            const q       = stat === 'q1' ? 0.25 : stat === 'median' ? 0.5 : 0.75;
+            return getQuantile(all, q);
+        }
+        default:
+            return statOf(items, stat, days);
+    }
+}
+
+export function calculateStat(entries, stat, period = 'none', options = {}) {
+    if (_.isEmpty(entries)) return 0;
+
+    const sorted = _(entries)
+        .map(entry => ({ entry, time: parseISO(entry.timestamp) }))
+        .map(x => ({ ...x, day: startOfDay(x.time) }))
+        .sortBy('time')
+        .value();
+
+    if (period === 'none') {
+        return statOf(sorted, stat, options.dayCount);
+    }
+
+    const firstEntryDay = sorted[0].day;
+    const today         = startOfDay(new Date());
+    const groups        = _(sorted)
+        .groupBy(({ day }) => format.day(periodKey(period, day)))
+        .map((items, timestamp) => ({ timestamp, items }))
+        .sortBy('timestamp')
+        .value();
+    const groupsByTimestamp = new Map(groups.map(g => [g.timestamp, g.items]));
+    const historyCount      = options.historyPeriods ?? HISTORY_PERIODS;
+
+    return groups.map(g => {
+        const { start, end, days } = periodBounds(period, parseISO(g.timestamp));
+        const lastDay   = addDays(end, -1);
+        const obsStart  = start > firstEntryDay ? start : firstEntryDay;
+        const maxDay    = _.max(_.map(g.items, 'day'));
+        const obsEndRaw = maxDay > today ? maxDay : today;
+        const obsEnd    = obsEndRaw < lastDay ? obsEndRaw : lastDay;
+        const coverage  = Math.max(0, Math.min(1, (differenceInCalendarDays(obsEnd, obsStart) + 1) / days));
+
+        const actual = statOf(g.items, stat, days);
+        let value    = actual;
+        let m        = 0;
+
+        if (options.compensateEnds && coverage < 1) {
+            const references = referencePeriods(
+                period, start, firstEntryDay, today, historyCount, groupsByTimestamp
+            );
+            const refItems      = _.flatMap(references);
+            const totalEntries  = refItems.length;
+
+            if (references.length && totalEntries) {
+                const N                = totalEntries / references.length;
+                const mu               = _.sum(_.map(refItems, 'entry.value')) / totalEntries;
+                const historicalValues = _.sortBy(_.map(refItems, 'entry.value'));
+                m = Math.min(Math.max(0, N - g.items.length), N * (1 - coverage));
+
+                if (m > 0) {
+                    value = estimatedStat(g.items, stat, { days, m, mu, historicalValues });
+                }
+            }
+        }
+
+        return {
+            timestamp: g.timestamp,
+            value,
+            ...(m > 0 && value !== actual ? { estimated: true, actual } : {}),
+        };
+    });
 }
 
 export function calculateRunningMetric(entries, metric, windowSize) {
@@ -249,12 +236,10 @@ export function calculateSeriesSummary(series, entries, formatDuration, summaryC
         return null;
     }
 
-    // Handle multiple summaries (new format)
     if (summaryConfig) {
         return calculateSingleSummary(series, entries, formatDuration, summaryConfig);
     }
 
-    // Handle legacy single summary format
     if (series.config) {
         return calculateLegacySummary(series, entries, formatDuration);
     }
@@ -262,62 +247,61 @@ export function calculateSeriesSummary(series, entries, formatDuration, summaryC
     return null;
 }
 
+function summaryDayCount(entries, period, customDays = 30) {
+    const today         = startOfDay(new Date());
+    const firstEntryDay = _.min(_.map(entries, e => calendarDay(e.timestamp)));
+    let start = firstEntryDay;
+
+    if (period === 'custom') {
+        const customStart = startOfDay(subDays(today, Math.max(0, Number(customDays) - 1)));
+        if (customStart > start) start = customStart;
+    } else if (period && period !== 'all') {
+        const periodStart = periodBounds(period, today)?.start;
+        if (periodStart && periodStart > start) start = periodStart;
+    }
+
+    return Math.max(1, differenceInCalendarDays(today, start) + 1);
+}
+
+function formatStatValue(statValue, series, formatDuration) {
+    if (series.type === 'time') {
+        return formatDuration ? formatDuration(statValue) : `${statValue}s`;
+    }
+    return statValue.toLocaleString(undefined, {
+        maximumFractionDigits: 2,
+        minimumFractionDigits: 0
+    });
+}
+
 function calculateSingleSummary(series, entries, formatDuration, summaryConfig) {
     const { period = 'all', operation = 'mean', customDays = 30 } = summaryConfig;
-    let filteredEntries = filterEntriesByPeriod(entries, period, customDays);
+    const filteredEntries = filterEntriesByPeriod(entries, period, customDays);
 
     if (_.isEmpty(filteredEntries)) {
         return null;
     }
 
-    const statValue = calculateStat(filteredEntries, operation);
-
-    // Format based on series type
-    let formattedValue;
-    if (series.type === 'time') {
-        formattedValue = formatDuration ? formatDuration(statValue) : `${statValue}s`;
-    } else {
-        formattedValue = statValue.toLocaleString(undefined, { 
-            maximumFractionDigits: 2,
-            minimumFractionDigits: 0
-        });
-    }
+    const dayCount  = summaryDayCount(entries, period, customDays);
+    const statValue = calculateStat(filteredEntries, operation, 'none', { dayCount });
 
     const operationLabel = STAT_LABELS[operation] || operation;
-    return `${operationLabel}: ${formattedValue}`;
+    return `${operationLabel}: ${formatStatValue(statValue, series, formatDuration)}`;
 }
 
 function calculateLegacySummary(series, entries, formatDuration) {
     const config = series.config;
     if (!config) return null;
-    
-    let filteredEntries = [...entries];
 
-    // Filter by period if not 'all'
-    if (config.period !== 'all') {
-        const startOfPeriod = periodKey(config.period, new Date()) ?? startOfDay(new Date());
-        filteredEntries = filteredEntries.filter(e => parseISO(e.timestamp) >= startOfPeriod);
-    }
+    const filteredEntries = filterEntriesByPeriod(entries, config.period ?? 'all');
 
     if (_.isEmpty(filteredEntries)) {
         return null;
     }
 
-    const statValue = calculateStat(filteredEntries, config.stat);
-    
-    // Format based on series type
-    let formattedValue;
-    if (series.type === 'time') {
-        formattedValue = formatDuration ? formatDuration(statValue) : `${statValue}s`;
-    } else {
-        formattedValue = statValue.toLocaleString(undefined, { 
-            maximumFractionDigits: 2,
-            minimumFractionDigits: 0
-        });
-    }
-
-    const label = STAT_LABELS[config.stat] || 'Value';
-    return `${label}: ${formattedValue}`;
+    const dayCount  = summaryDayCount(entries, config.period ?? 'all');
+    const statValue = calculateStat(filteredEntries, config.stat, 'none', { dayCount });
+    const label     = STAT_LABELS[config.stat] || 'Value';
+    return `${label}: ${formatStatValue(statValue, series, formatDuration)}`;
 }
 
 function filterEntriesByPeriod(entries, period, customDays = 30) {
@@ -326,9 +310,9 @@ function filterEntriesByPeriod(entries, period, customDays = 30) {
     }
 
     const now = new Date();
-    let cutoff;
-
-    cutoff = period === 'custom' ? subDays(now, customDays) : periodKey(period, now);
+    const cutoff = period === 'custom'
+        ? startOfDay(subDays(now, Math.max(0, Number(customDays) - 1)))
+        : periodKey(period, now);
     if (!cutoff) return entries;
 
     return entries.filter(x => parseISO(x.timestamp) >= cutoff);

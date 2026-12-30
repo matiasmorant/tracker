@@ -110,9 +110,10 @@ function chartPoints(points, xScale, yScale, box, style, onEnter, onLeave) {
     points.map((point, index) => {
       const cx = xScale(point.x);
       const cy = yScale(point.y);
-      return m('circle.cursor-pointer[stroke-width=2][fill=white]', {
+      return m('circle.cursor-pointer[stroke-width=2]', {
         cx, cy,
         r: radius,
+        fill: point.estimated ? 'white' : style.color,
         stroke: style.color,
         class: 'hover:[r:6px]',
         style: 'transition: r 0.2s ease;',
@@ -149,6 +150,7 @@ function ChronosChart(initialVnode) {
     visible: false,
     left: 0, top: 0,
     label: '', date: '', value: '',
+    estimated: false, actual: null,
   };
 
   const themeObserver = new MutationObserver(() => m.redraw());
@@ -238,6 +240,10 @@ function ChronosChart(initialVnode) {
       label,
       date:  formatDate(point.x, dateInterval),
       value: formatValue(point.y, options.valueFormatter),
+      estimated: Boolean(point.estimated),
+      actual: point.estimated && point.actual !== undefined
+        ? formatValue(point.actual, options.valueFormatter)
+        : null,
     };
   }
 
@@ -369,7 +375,8 @@ function ChronosChart(initialVnode) {
             },
             m('', m('strong', tooltip.label)),
             m('', `Date: ${tooltip.date}`),
-            m('', `Value: ${tooltip.value}`),
+            m('', `Value: ${tooltip.value}${tooltip.estimated ? ' (estimate)' : ''}`),
+            tooltip.estimated ? m('', `Actual: ${tooltip.actual}`) : null,
           ),
         ),
       );

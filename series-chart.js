@@ -17,6 +17,13 @@ function isDarkMode() {
   return document.documentElement.classList.contains('dark');
 }
 
+const suffix = period => (period === 'day' ? '' : ' 12:00:00.000Z');
+const toChartPoint = period => p => ({
+  x: p.timestamp + suffix(period),
+  y: p.value,
+  ...(p.estimated ? { estimated: true, actual: p.actual } : {}),
+});
+
 const SeriesChart = () => {
   // ── state ─────────────────────────────────────────────────────────────────
   let series            = null;
@@ -76,7 +83,6 @@ const SeriesChart = () => {
     const rId = chartSettings.runningMetric;
     const win = chartSettings.window;
     const { pairs, showRaw, distinctPeriods } = buildAnalysisPlan(analysisSelection);
-    const suffix = period => (period === 'day' ? '' : ' 12:00:00.000Z');
 
     function addSeries(seriesEntries, label, color, isComparison = false) {
 
@@ -116,7 +122,7 @@ const SeriesChart = () => {
         }
         const { period, compensateEnds } = pairs[0];
         const points = calculateStat(seriesEntries, 'mean', period, { compensateEnds })
-          .map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
+          .map(toChartPoint(period));
 
         if (points.length > 0) {
           datasets.push({
@@ -137,7 +143,7 @@ const SeriesChart = () => {
         const metric = METRICS.find(x => x.id === mId);
         if (!metric) continue;
         const points = calculateStat(seriesEntries, mId, period, { compensateEnds });
-        const chartPoints = points.map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
+        const chartPoints = points.map(toChartPoint(period));
 
         if (chartPoints.length > 0) {
           const metricLabel = distinctPeriods > 1
