@@ -245,6 +245,10 @@ const SeriesChart = () => {
         );
       }
     }
+    console.debug('[compensateEnds] chart config updated ' + JSON.stringify({
+      selection: analysisSelection.map(s => ({ selection: s.selection, periods: s.periods, compensateEnds: Boolean(s.compensateEnds) })),
+      pairs: buildAnalysisPlan(analysisSelection).pairs,
+    }));
     updateChart();
   }
 

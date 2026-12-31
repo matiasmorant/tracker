@@ -49,6 +49,10 @@ const SeriesChartConfig = () => {
     await db.series.put(series);
     m.redraw();
 
+    console.debug('[compensateEnds] saved ' + JSON.stringify({
+      selection: analysisSelection.map(s => ({ selection: s.selection, periods: s.periods, compensateEnds: Boolean(s.compensateEnds) })),
+      onConfigUpdated: Boolean(onConfigUpdated),
+    }));
     onConfigUpdated?.({ series });
   }
 
@@ -155,21 +159,27 @@ const SeriesChartConfig = () => {
                   }),
                   m(Suffix,
                     ',',
-                    m('wa-dropdown',
+                    m('wa-dropdown', {
+                      'onwa-select': e => {
+                        const action = e.detail?.item?.value;
+                        console.debug('[compensateEnds] menu action', { action, index, before: Boolean(sentence.compensateEnds) });
+                        if (action === 'compensate') {
+                          updateSentence(index, { compensateEnds: !sentence.compensateEnds });
+                        } else if (action === 'delete') {
+                          analysisSelection = analysisSelection.filter((_, i) => i !== index);
+                          save();
+                        }
+                      },
+                    },
                       m([button, '.plain[slot=trigger]'], m(icon`ellipsis-vertical`)),
-                      m('wa-dropdown-item', {
-                        onclick: () => updateSentence(index, { compensateEnds: !sentence.compensateEnds }),
-                      }, [
+                      m('wa-dropdown-item[value=compensate]', [
                         sentence.compensateEnds ? m(icon`check`+'[slot=icon]') : null,
                         'Compensate ends',
                       ]),
                       m('wa-divider'),
-                      m('wa-dropdown-item[variant=danger]', {
-                        onclick: () => {
-                          analysisSelection = analysisSelection.filter((_, i) => i !== index);
-                          save();
-                        },
-                      }, [m(icon`trash`+'[slot=icon]'), 'Delete']),
+                      m('wa-dropdown-item[variant=danger][value=delete]', [
+                        m(icon`trash`+'[slot=icon]'), 'Delete',
+                      ]),
                     ),
                   ),
                 ]),
