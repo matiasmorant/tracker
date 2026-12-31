@@ -6,6 +6,7 @@ import {
   METRICS,
   DEFAULT_CHART_SETTINGS,
   normalizeAnalysisSelection,
+  normalizeChartViews,
   buildAnalysisPlan,
 } from './chart-config.js';
 import ChronosChart from './chronos-chart.js';
@@ -25,17 +26,19 @@ const toChartPoint = p => ({
 
 const SeriesChart = () => {
   // ── state ─────────────────────────────────────────────────────────────────
-  let series            = null;
-  let entries           = [];
-  let allSeries         = [];
-  let chartSettings     = { ...DEFAULT_CHART_SETTINGS };
-  let analysisSelection = [];
-  let collapsed         = true;
-  let isDark            = isDarkMode();
-  let loadedSeriesId    = null;
-  let chartData         = { datasets: [] };
-  let chartOptions      = {};
-  let themeObserver     = null;
+  let series         = null;
+  let entries        = [];
+  let allSeries      = [];
+  let views          = normalizeChartViews();
+  let activeView     = 0;
+  let collapsed      = true;
+  let isDark         = isDarkMode();
+  let loadedSeriesId = null;
+  let chartData      = { datasets: [] };
+  let chartOptions   = {};
+  let themeObserver  = null;
+
+  const currentView = () => views[activeView] ?? views[0];
 
   // ── data ──────────────────────────────────────────────────────────────────
 
@@ -45,18 +48,25 @@ const SeriesChart = () => {
     entries.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
     allSeries = await db.series.toArray();
 
-    if (series.config?.chartSettings) {
-      chartSettings = {
-        ...DEFAULT_CHART_SETTINGS,
-        ...series.config.chartSettings,
-        compareSeriesIds: series.config.chartSettings.compareSeriesIds ?? [],
-      };
-    }
-    analysisSelection = normalizeAnalysisSelection(
-      series.config?.analysisSelection,
-      chartSettings.period
+    views = normalizeChartViews(
+      series.config?.chartViews,
+      series.config?.chartSettings,
+      series.config?.analysisSelection
     );
+    activeView = Math.min(Math.max(0, series.config?.activeChartView ?? 0), views.length - 1);
     m.redraw();
+  }
+
+  async function persistViews() {
+    if (!series) return;
+    series.config = {
+      ...series.config,
+      chartViews: views,
+      activeChartView: activeView,
+      chartSettings: currentView().chartSettings,
+      analysisSelection: currentView().analysisSelection,
+    };
+    await db.series.put(series);
   }
 
   async function updateChart() {
@@ -65,6 +75,8 @@ const SeriesChart = () => {
       m.redraw();
       return;
     }
+
+    const { chartSettings, analysisSelection } = currentView();
 
     // Compute viewDays
     let viewDays = 0;
@@ -251,17 +263,49 @@ const SeriesChart = () => {
   }
 
   function handleConfigUpdated({ series: updatedSeries }) {
-    if (updatedSeries.config) {
+    const v = views[activeView];
+    if (updatedSeries.config && v) {
       if (updatedSeries.config.chartSettings) {
-        chartSettings = { ...chartSettings, ...updatedSeries.config.chartSettings };
+        v.chartSettings = { ...v.chartSettings, ...updatedSeries.config.chartSettings };
       }
       if (updatedSeries.config.analysisSelection) {
-        analysisSelection = normalizeAnalysisSelection(
+        v.analysisSelection = normalizeAnalysisSelection(
           updatedSeries.config.analysisSelection,
-          chartSettings.period
+          v.chartSettings.period
         );
       }
+      persistViews();
     }
+    updateChart();
+  }
+
+  function goView(index) {
+    activeView = (index + views.length) % views.length;
+    persistViews();
+    updateChart();
+  }
+
+  function addView() {
+    const v = currentView();
+    views = [...views, {
+      chartSettings: { ...v.chartSettings, compareSeriesIds: [...(v.chartSettings.compareSeriesIds ?? [])] },
+      analysisSelection: v.analysisSelection.map(s => ({
+        ...s,
+        selection: [...(s.selection ?? [])],
+        periods: [...(s.periods ?? [])],
+      })),
+    }];
+    activeView = views.length - 1;
+    collapsed = false;
+    persistViews();
+    updateChart();
+  }
+
+  function removeView() {
+    if (views.length <= 1) return;
+    views = views.filter((_, i) => i !== activeView);
+    activeView = Math.min(activeView, views.length - 1);
+    persistViews();
     updateChart();
   }
 
@@ -305,6 +349,9 @@ const SeriesChart = () => {
         return m('.wa-cluster.p-6.text-quiet', [m('wa-spinner'), m('span','Loading…')] );
       }
 
+      const view = currentView();
+      const multi = views.length > 1;
+
       return m('.wa-stack.gap-0.bg-default.overflow-hidden.h-full',
 
         // ── Chart ──────────────────────────────────────────────────────────
@@ -314,11 +361,38 @@ const SeriesChart = () => {
         }),
 
         // ── Toolbar ────────────────────────────────────────────────────────
-        m('.wa-cluster.px-4.py-0',
+        m('.wa-cluster.px-4.py-0.gap-2.items-center',
           m([button, '.plain.small'], { onclick: handleToggleCollapsed, },
             m(icon(collapsed ? 'chevron-down' : 'chevron-up')),
             m(Label, collapsed ? 'Statistics' : 'Hide')
-          )
+          ),
+          m('.wa-cluster.gap-1.items-center.ml-auto',
+            multi && m([button, '.plain.small'], { onclick: () => goView(activeView - 1), 'aria-label': 'Previous view' },
+              m(icon`chevron-left`)
+            ),
+            multi && m('.wa-cluster.gap-1.items-center',
+              views.map((_, i) =>
+                m('span', {
+                  onclick: () => goView(i),
+                  title: `View ${i + 1}`,
+                  style: {
+                    width: '6px', height: '6px', borderRadius: '50%', cursor: 'pointer', display: 'inline-block',
+                    background: i === activeView ? 'var(--wa-color-brand-fill-loud, #4f46e5)' : 'currentColor',
+                    opacity: i === activeView ? '1' : '0.35',
+                  },
+                })
+              )
+            ),
+            multi && m([button, '.plain.small'], { onclick: () => goView(activeView + 1), 'aria-label': 'Next view' },
+              m(icon`chevron-right`)
+            ),
+            m([button, '.plain.small'], { onclick: addView, title: 'Add view' },
+              m(icon`plus`)
+            ),
+            multi && m([button, '.plain.small.danger'], { onclick: removeView, title: 'Delete view' },
+              m(icon`trash`)
+            ),
+          ),
         ),
 
         // ── Config panel ───────────────────────────────────────────────────
@@ -326,7 +400,15 @@ const SeriesChart = () => {
           ? null
           : m(SeriesChartConfig, {
               seriesId: attrs.seriesId,
-              onConfigUpdated: handleConfigUpdated,
+              chartSettings: view.chartSettings,
+              analysisSelection: view.analysisSelection,
+              onChange: ({ chartSettings, analysisSelection }) => {
+                const v = views[activeView];
+                v.chartSettings = chartSettings;
+                v.analysisSelection = normalizeAnalysisSelection(analysisSelection, chartSettings.period);
+                persistViews();
+                updateChart();
+              },
             })
       );
     },

@@ -12,7 +12,7 @@ import {
 } from './chart-config.js';
 
 // ---------------------------------------------------------------------------
-// SeriesChartConfig  –  attrs: { seriesId, onConfigUpdated? }
+// SeriesChartConfig  –  attrs: { seriesId, chartSettings?, analysisSelection?, onChange?, onConfigUpdated? }
 // ---------------------------------------------------------------------------
 
 const SeriesChartConfig = () => {
@@ -23,21 +23,29 @@ const SeriesChartConfig = () => {
   let analysisSelection = [];
   let loadedSeriesId    = null;
   let onConfigUpdated   = null;
+  let onChange          = null;
+  let controlled        = false;
 
   // ── data ──────────────────────────────────────────────────────────────────
 
   async function loadData(seriesId) {
     series    = await db.series.get(parseInt(seriesId));
     allSeries = await db.series.toArray();
-    chartSettings     = series.config?.chartSettings     ?? {};
-    analysisSelection = normalizeAnalysisSelection(
-      series.config?.analysisSelection,
-      chartSettings.period ?? undefined
-    );
+    if (!controlled) {
+      chartSettings     = series.config?.chartSettings     ?? {};
+      analysisSelection = normalizeAnalysisSelection(
+        series.config?.analysisSelection,
+        chartSettings.period ?? undefined
+      );
+    }
     m.redraw();
   }
 
   async function save() {
+    if (controlled) {
+      onChange?.({ chartSettings: { ...chartSettings }, analysisSelection: [...analysisSelection] });
+      return;
+    }
     if (!series) return;
 
     series.config = {
@@ -86,6 +94,12 @@ const SeriesChartConfig = () => {
 
   return {
     oninit({ attrs }) {
+      controlled = !!(attrs.chartSettings || attrs.analysisSelection);
+      onChange = attrs.onChange;
+      if (controlled) {
+        chartSettings = { ...DEFAULT_SETTINGS, ...(attrs.chartSettings ?? {}) };
+        analysisSelection = normalizeAnalysisSelection(attrs.analysisSelection, chartSettings.period);
+      }
       if (attrs.seriesId) {
         loadedSeriesId = attrs.seriesId;
         loadData(attrs.seriesId);
@@ -93,6 +107,12 @@ const SeriesChartConfig = () => {
     },
 
     onbeforeupdate({ attrs }) {
+      controlled = !!(attrs.chartSettings || attrs.analysisSelection);
+      onChange = attrs.onChange;
+      if (controlled) {
+        chartSettings = { ...DEFAULT_SETTINGS, ...(attrs.chartSettings ?? {}) };
+        analysisSelection = normalizeAnalysisSelection(attrs.analysisSelection, chartSettings.period);
+      }
       if (attrs.seriesId && attrs.seriesId !== loadedSeriesId) {
         loadedSeriesId = attrs.seriesId;
         loadData(attrs.seriesId);
@@ -101,6 +121,7 @@ const SeriesChartConfig = () => {
 
     view({ attrs }) {
       onConfigUpdated = attrs.onConfigUpdated;
+      onChange = attrs.onChange;
 
       if (!series) {
         return m('.p-4.text-quiet', 'Loading configuration...');
