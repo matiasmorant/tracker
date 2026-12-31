@@ -163,9 +163,9 @@ export function calculateStat(entries, stat, period = 'none', options = {}) {
             );
             const refItems      = _.flatMap(references);
             const totalEntries  = refItems.length;
-            const N             = references.length ? totalEntries / references.length : 0;
 
             if (references.length && totalEntries) {
+                const N                = totalEntries / references.length;
                 const mu               = _.sum(_.map(refItems, 'entry.value')) / totalEntries;
                 const historicalValues = _.sortBy(_.map(refItems, 'entry.value'));
                 m = Math.min(Math.max(0, N - g.items.length), N * (1 - coverage));
@@ -174,12 +174,6 @@ export function calculateStat(entries, stat, period = 'none', options = {}) {
                     value = estimatedStat(g.items, stat, { days, m, mu, historicalValues });
                 }
             }
-
-            console.debug('[compensateEnds] ' + JSON.stringify({
-                stat, period, timestamp: g.timestamp, coverage: +coverage.toFixed(3),
-                n: g.items.length, N: +N.toFixed(3), m: +m.toFixed(3),
-                refCounts: references.map(r => r.length),
-            }));
         }
 
         return {

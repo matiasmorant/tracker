@@ -49,10 +49,6 @@ const SeriesChartConfig = () => {
     await db.series.put(series);
     m.redraw();
 
-    console.debug('[compensateEnds] saved ' + JSON.stringify({
-      selection: analysisSelection.map(s => ({ selection: s.selection, periods: s.periods, compensateEnds: Boolean(s.compensateEnds) })),
-      onConfigUpdated: Boolean(onConfigUpdated),
-    }));
     onConfigUpdated?.({ series });
   }
 
@@ -162,7 +158,6 @@ const SeriesChartConfig = () => {
                     m('wa-dropdown', {
                       'onwa-select': e => {
                         const action = e.detail?.item?.value;
-                        console.debug('[compensateEnds] menu action', { action, index, before: Boolean(sentence.compensateEnds) });
                         if (action === 'compensate') {
                           updateSentence(index, { compensateEnds: !sentence.compensateEnds });
                         } else if (action === 'delete') {

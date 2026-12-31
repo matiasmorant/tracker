@@ -139,16 +139,19 @@ const SeriesChart = () => {
 
       if (showRaw) pushRaw();
 
-      for (const { period, mId, compensateEnds } of pairs) {
+      const orderedPairs = [...pairs].sort((a, b) => Number(a.compensateEnds) - Number(b.compensateEnds));
+      for (const { period, mId, compensateEnds } of orderedPairs) {
         const metric = METRICS.find(x => x.id === mId);
         if (!metric) continue;
         const points = calculateStat(seriesEntries, mId, period, { compensateEnds });
         const chartPoints = points.map(toChartPoint(period));
 
         if (chartPoints.length > 0) {
-          const metricLabel = distinctPeriods > 1
-            ? `${metric.label} (${period})`
-            : metric.label;
+          const metricLabel = [
+            metric.label,
+            ...(distinctPeriods > 1 ? [`(${period})`] : []),
+            ...(compensateEnds ? ['(compensated)'] : []),
+          ].join(' ');
           datasets.push({
             label: metricLabel,
             data: chartPoints,
@@ -245,10 +248,6 @@ const SeriesChart = () => {
         );
       }
     }
-    console.debug('[compensateEnds] chart config updated ' + JSON.stringify({
-      selection: analysisSelection.map(s => ({ selection: s.selection, periods: s.periods, compensateEnds: Boolean(s.compensateEnds) })),
-      pairs: buildAnalysisPlan(analysisSelection).pairs,
-    }));
     updateChart();
   }
 
