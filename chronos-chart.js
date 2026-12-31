@@ -101,6 +101,7 @@ function chartLine(points, xScale, yScale, box, style) {
     stroke: style.color,
     'stroke-width': style.width,
     'stroke-dasharray': style.dash.join(' '),
+    'stroke-opacity': style.opacity ?? 1,
   });
 }
 
@@ -302,6 +303,7 @@ function ChronosChart(initialVnode) {
           width:   ds.borderWidth || options.lineWidth,
           tension: ds.tension     || options.tension,
           dash:    ds.borderDash  || [],
+          opacity: ds.opacity     ?? 1,
         }),
         options.showPoints && !ds.hidePoints
           ? chartPoints(points, xScaleFn, yScaleFn, box,

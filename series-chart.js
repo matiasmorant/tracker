@@ -1,5 +1,5 @@
 import { format } from './utils.js';
-import { calculateStat, calculateRunningMetric } from './analytics.js';
+import { calculateStat, calculateRunningMetric, PERIOD_DAYS } from './analytics.js';
 import db from './db.js';
 import SeriesChartConfig from './series-chart-config.js';
 import {
@@ -17,9 +17,8 @@ function isDarkMode() {
   return document.documentElement.classList.contains('dark');
 }
 
-const suffix = period => (period === 'day' ? '' : ' 12:00:00.000Z');
-const toChartPoint = period => p => ({
-  x: p.timestamp + suffix(period),
+const toChartPoint = p => ({
+  x: p.timestamp,
   y: p.value,
   ...(p.estimated ? { estimated: true, actual: p.actual } : {}),
 });
@@ -83,6 +82,16 @@ const SeriesChart = () => {
     const rId = chartSettings.runningMetric;
     const win = chartSettings.window;
     const { pairs, showRaw, distinctPeriods } = buildAnalysisPlan(analysisSelection);
+    const baseWidth = 2;
+    const minDays = Math.min(...(pairs.length ? pairs.map(p => PERIOD_DAYS[p.period] || 1) : [1]));
+    const periodStyle = (period) => {
+      const ratio = (PERIOD_DAYS[period] || 1) / minDays;
+      // Thickness scales with duration ratio (cube-root to stay usable); shortest = baseWidth.
+      const borderWidth = baseWidth * Math.pow(ratio, .9);
+      // Opacity decreases with longer periods; year/day lands ~0.13 (within ~0.1-0.3).
+      const opacity = Math.max(0.12, Math.min(1, Math.pow(ratio, -0.35)));
+      return { borderWidth, opacity };
+    };
 
     function addSeries(seriesEntries, label, color, isComparison = false) {
 
@@ -122,16 +131,18 @@ const SeriesChart = () => {
         }
         const { period, compensateEnds } = pairs[0];
         const points = calculateStat(seriesEntries, 'mean', period, { compensateEnds })
-          .map(toChartPoint(period));
+          .map(toChartPoint);
+        const { borderWidth, opacity } = periodStyle(period);
 
         if (points.length > 0) {
           datasets.push({
             label: `${label} (mean)`,
             data: points,
             borderColor: color,
-            borderWidth: 1.5,
+            borderWidth,
             borderDash: [10, 2],
             tension: 0.2,
+            opacity,
           });
         }
         return;
@@ -144,7 +155,8 @@ const SeriesChart = () => {
         const metric = METRICS.find(x => x.id === mId);
         if (!metric) continue;
         const points = calculateStat(seriesEntries, mId, period, { compensateEnds });
-        const chartPoints = points.map(toChartPoint(period));
+        const chartPoints = points.map(toChartPoint);
+        const { borderWidth, opacity } = periodStyle(period);
 
         if (chartPoints.length > 0) {
           const metricLabel = [
@@ -156,14 +168,15 @@ const SeriesChart = () => {
             label: metricLabel,
             data: chartPoints,
             borderColor: metric.color,
-            borderWidth: 2,
+            borderWidth,
             tension: 0.2,
+            opacity,
           });
 
           if (rId && win >= 2) {
             const runningPoints = calculateRunningMetric(
               points, rId, win
-            ).map(p => ({ x: p.timestamp + suffix(period), y: p.value }));
+            ).map(p => ({ x: p.timestamp, y: p.value }));
 
             if (runningPoints.length > 0) {
               datasets.push({
@@ -171,9 +184,10 @@ const SeriesChart = () => {
                 data: runningPoints,
                 borderColor: metric.color,
                 borderDash: [8, 4],
-                borderWidth: 1.5,
+                borderWidth: Math.max(1.5, borderWidth * 0.75),
                 pointRadius: 0,
                 hidePoints: true,
+                opacity,
               });
             }
           }

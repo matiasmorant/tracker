@@ -3,6 +3,8 @@ import { format } from './utils.js';
 
 const HISTORY_PERIODS = 8;
 
+export const PERIOD_DAYS = { day: 1, week: 7, month: 30.4375, quarter: 91.3125, year: 365.25 };
+
 const PERIOD_BOUNDS = {
     day    : { start: startOfDay,                               add: addDays },
     today  : { start: startOfDay,                               add: addDays },
@@ -16,12 +18,19 @@ function periodKey(period, date) {
     return PERIOD_BOUNDS[period]?.start(date) ?? null;
 }
 
-function periodBounds(period, date) {
+export function periodBounds(period, date) {
     const def = PERIOD_BOUNDS[period];
     if (!def) return null;
     const start = def.start(date);
     const end   = def.add(start, 1);
     return { start, end, days: differenceInCalendarDays(end, start) };
+}
+
+export function periodMidpoint(period, timestamp) {
+    const bounds = periodBounds(period, parseISO(timestamp));
+    if (!bounds) return timestamp;
+    const mid = new Date((+bounds.start + +bounds.end) / 2);
+    return mid.toISOString();
 }
 
 function calendarDay(value) {
@@ -176,8 +185,9 @@ export function calculateStat(entries, stat, period = 'none', options = {}) {
             }
         }
 
+        const midpoint = periodMidpoint(period, g.timestamp);
         return {
-            timestamp: g.timestamp,
+            timestamp: midpoint,
             value,
             ...(m > 0 && value !== actual ? { estimated: true, actual } : {}),
         };
