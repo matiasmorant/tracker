@@ -57,9 +57,19 @@ export const Actions = {
     },
     async deleteEntry(id) {
         if (confirm('Delete entry?')) {
-            await db.entries.delete(id);
+            await db.deleteEntry(id);
             await Actions.loadEntries(State.currentSeries.id);
         }
+    },
+    async refreshAll() {
+        await Actions.loadSeries();
+        if (State.view === 'detail' && State.currentSeries)
+            await Actions.loadEntries(State.currentSeries.id);
+    },
+    async openRecentChanges() {
+        State.view = 'recentChanges';
+        await Actions.loadSeries();
+        m.redraw();
     },
     async exportData() {
         try {

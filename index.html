@@ -221,20 +221,25 @@
         import SeriesChart from './series-chart.js';
         import Calendar from './calendar.js';
         import SeriesHistory from './series-history.js';
+        import RecentChanges, { RecentChangesHeader } from './recent-changes.js';
         import { format } from './utils.js';
         import db from './db.js';
 
         const ChronosApp = {
-            oninit: () => {Actions.loadSeries();  window.matchMedia('(min-width: 768px)').addEventListener('change', m.redraw);},
+            oninit: async () => {await db.initialize(); Actions.loadSeries(); window.matchMedia('(min-width: 768px)').addEventListener('change', m.redraw);},
             view: () => {
                 return m(".h-full.flex.flex-col", { class: (State.theme === 'dark' ? 'dark' : '') }, [
                     m("header.sticky.top-0.z-30.content-center.px-4.h-16.bg-raised",{style: 'box-shadow: var(--wa-shadow-s);'}, [
-                        State.view === 'list' ? m(ListHeader) : m(DetailHeader)
+                        State.view === 'list' ? m(ListHeader)
+                            : State.view === 'recentChanges' ? m(RecentChangesHeader)
+                            : m(DetailHeader)
                     ]),
 
                     
                     State.view === 'list'
                     ? m([Dashboard,".overflow-y-auto"])
+                    : State.view === 'recentChanges'
+                    ? m(RecentChanges)
                     : m("wa-tab-group.expandable", {
                         placement: window.matchMedia('(min-width: 768px)').matches ? 'start' : 'top',
                     },

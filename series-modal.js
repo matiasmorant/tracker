@@ -39,7 +39,7 @@ const SeriesModal = ModalForm({
     };
   },
   save: async (state, data) => {
-    await db.series.put(data);
+    await db.saveSeries(data);
     return { series: data, isNew: !state.lastSeries };
   },
   onSave: (state, result) => Actions.loadSeries(),

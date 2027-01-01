@@ -66,7 +66,7 @@ const SeriesChart = () => {
       chartSettings: currentView().chartSettings,
       analysisSelection: currentView().analysisSelection,
     };
-    await db.series.put(series);
+    await db.updateSeries(series.id, series);
   }
 
   async function updateChart() {

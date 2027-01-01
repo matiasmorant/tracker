@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chronos-v2';
+const CACHE_NAME = 'chronos-v3';
 const DATA_CACHE_NAME = 'chronos-data-v1';
 
 const CORE_ASSETS = [
@@ -7,6 +7,7 @@ const CORE_ASSETS = [
   './analytics.js',
   './duration-picker-modal.js',
   './series-chart.js',
+  './recent-changes.js',
   './calendar.js',
   './group-manager.js',
   './series-history.js',

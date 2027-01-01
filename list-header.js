@@ -35,6 +35,10 @@ const ListHeader = {
                     m('wa-dropdown-item[disabled]',
                         m(Label, 'Transfer')
                     ),
+                    m('wa-dropdown-item', { onclick: () => Actions.openRecentChanges() }, [
+                        m(icon`clock-rotate-left`+'[slot=icon]'), 'Recent Changes',
+                    ]),
+                    m('wa-divider'),
                     m('wa-dropdown-item', { onclick: Actions.exportData }, [
                         m(icon`download`+'[slot=icon]'), 'Export JSON',
                     ]),
