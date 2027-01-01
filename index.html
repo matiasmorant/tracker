@@ -221,6 +221,7 @@
         import SeriesChart from './series-chart.js';
         import Calendar from './calendar.js';
         import SeriesHistory from './series-history.js';
+        import RecentChanges from './recent-changes.js';
         import { format } from './utils.js';
         import db from './db.js';
 
@@ -229,12 +230,14 @@
             view: () => {
                 return m(".h-full.flex.flex-col", { class: (State.theme === 'dark' ? 'dark' : '') }, [
                     m("header.sticky.top-0.z-30.content-center.px-4.h-16.bg-raised",{style: 'box-shadow: var(--wa-shadow-s);'}, [
-                        State.view === 'list' ? m(ListHeader) : m(DetailHeader)
+                        State.view === 'detail' ? m(DetailHeader) : m(ListHeader)
                     ]),
 
                     
                     State.view === 'list'
                     ? m([Dashboard,".overflow-y-auto"])
+                    : State.view === 'recent-changes'
+                    ? m(RecentChanges)
                     : m("wa-tab-group.expandable", {
                         placement: window.matchMedia('(min-width: 768px)').matches ? 'start' : 'top',
                     },

@@ -3,6 +3,8 @@ import { calculateSeriesSummary } from './analytics.js';
 import db from './db.js';
 import Dashboard from './dashboard.js';
 
+let transactionsPruned = false;
+
 export const State = {
     view: 'list',
     series: [],
@@ -23,7 +25,15 @@ export const Actions = {
         }, 3000);
     },
     async loadSeries() {
+        if (!transactionsPruned) {
+            transactionsPruned = true;
+            db.pruneTransactions().catch(err => console.error('Transaction prune failed:', err));
+        }
         State.series = await db.series.toArray();
+        if (State.currentSeries) {
+            const refreshed = State.series.find(s => s.id === State.currentSeries.id);
+            State.currentSeries = refreshed || null;
+        }
         await Dashboard.loadData();
         m.redraw();
     },
@@ -50,6 +60,17 @@ export const Actions = {
         }, 0);
         m.redraw();
     },
+    openRecentChanges() {
+        State.view = 'recent-changes';
+        m.redraw();
+    },
+    async refreshAfterTransactionChange() {
+        await Actions.loadSeries();
+        if (State.currentSeries) {
+            await Actions.loadEntries(State.currentSeries.id);
+        }
+        m.redraw();
+    },
     async updateEntry(entry) {
         await db.saveEntry(entry);
         await Actions.loadEntries(State.currentSeries.id);
@@ -57,8 +78,9 @@ export const Actions = {
     },
     async deleteEntry(id) {
         if (confirm('Delete entry?')) {
-            await db.entries.delete(id);
+            await db.deleteEntry(id);
             await Actions.loadEntries(State.currentSeries.id);
+            await Actions.loadSeries();
         }
     },
     async exportData() {

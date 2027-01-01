@@ -10,6 +10,8 @@ const CORE_ASSETS = [
   './calendar.js',
   './group-manager.js',
   './series-history.js',
+  './recent-changes.js',
+  './transactions.js',
   './chart-utils.js',
   './groupcard.js',
   './seriesConfig.js',

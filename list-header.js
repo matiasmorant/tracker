@@ -57,6 +57,11 @@ const ListHeader = {
                         ]),
                     ]),
                     m('wa-divider'),
+                    m('wa-dropdown-item', { onclick: Actions.openRecentChanges }, [
+                        m(icon`clock-rotate-left`+'[slot=icon]'),
+                        'Recent Changes',
+                    ]),
+                    m('wa-divider'),
                     m('wa-dropdown-item', { onclick: () => Actions.updateTheme(themeManager.toggleTheme()),}, [
                         m(icon(isLight ? 'moon' : 'sun')+'[slot=icon]'),
                         isLight ? 'Dark Theme' : 'Light Theme',

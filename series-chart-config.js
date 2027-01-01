@@ -54,7 +54,7 @@ const SeriesChartConfig = () => {
       chartSettings: { ...chartSettings },
     };
 
-    await db.series.put(series);
+    await db.saveSeries(series);
     m.redraw();
 
     onConfigUpdated?.({ series });

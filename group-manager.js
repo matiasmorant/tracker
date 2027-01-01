@@ -27,10 +27,7 @@ const GroupEditor = ModalForm({
     };
   },
   save: async (state, data) => {
-    await db.groups.put(data);
-    if (state.group?.name && state.group.name !== data.name)
-      await db.updateSeriesGroupNames(state.group.name, data.name);
-    return data;
+    return await db.saveGroup(data);
   },
   onSave: (state, result) => state.onAccept?.(result),
   fields: [

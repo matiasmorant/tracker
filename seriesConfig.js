@@ -34,7 +34,7 @@ function SeriesConfiguration() {
 
     async function _save() {
         if (!series) return;
-        await db.series.put(series);
+        await db.saveSeries(series);
         m.redraw();
     }
 
